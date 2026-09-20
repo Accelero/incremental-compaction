@@ -1,0 +1,34 @@
+# Incremental Compaction development guidance
+
+This repository develops extensions and benchmarks for vanilla Pi. Keep changes focused on Pi plugin development and its supporting test infrastructure.
+
+## Before working
+
+- Read [ARC.md](./ARC.md) before changing architecture, event schemas, extension boundaries, or data ownership.
+- Read [PLAN.md](./PLAN.md) before selecting or changing implementation milestones.
+- Treat `ARC.md` and `PLAN.md` as authoritative; do not duplicate their detail here.
+
+## Repository rules
+
+- Treat everything under `sources/` as read-only. Never edit, rename, move, or delete it.
+- Keep implementation and generated outputs outside `sources/`.
+- Never commit credentials, authorization headers, private prompts, unredacted private data, or transient build artifacts.
+- Use vanilla Pi terminology and public extension APIs. Do not introduce a Picode dependency.
+- Preserve normal Pi behavior when telemetry or incremental compaction is disabled.
+
+## Plugin rules
+
+- Keep `telemetry-core`, `pi-telemetry`, and `incremental-compaction` independently installable under `pi-plugins/`.
+- Send producer events through the shared Pi event channel defined in `ARC.md`; only `telemetry-core` writes telemetry sinks.
+- Keep strategies, models, prompts, thresholds, context budgets, and retrieval policies explicit in configuration.
+- Keep capsules immutable and append-only, with stable IDs and source-turn references.
+- Preserve raw evidence externally where practical; compacted context must not silently become the only record.
+- Record provider usage exactly as reported. Missing usage or cache fields are unknown, not zero.
+- Redact secrets and sensitive payloads before persistence or export.
+
+## Verification
+
+- Add focused unit, schema, and extension contract tests for changed behavior.
+- Test enabled and disabled paths so instrumentation does not alter Pi semantics.
+- Run the relevant Bun checks and the smallest useful integration or container smoke test.
+- Do not claim an empirical improvement without a reproducible run artifact tied to its code, configuration, benchmark, and model versions.

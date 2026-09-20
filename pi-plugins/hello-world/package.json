@@ -1,0 +1,12 @@
+{
+  "name": "@incremental-compaction/hello-world",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "bun --check index.ts",
+    "test": "bun test"
+  },
+  "pi": {
+    "extensions": ["./index.ts"]
+  }
+}
