@@ -28,6 +28,8 @@ This repository develops extensions and benchmarks for vanilla Pi. Keep changes 
 
 ## Verification
 
+- Pi is installed and available as `pi`. Test plugins directly from the repository root with `pi -e ./pi-plugins/<plugin>/index.ts`; repeat `-e` to load multiple plugins in the architecture-defined order. For incremental compaction, add `--incremental-compaction-config /absolute/path/config.json` to exercise the enabled path.
+
 - Add focused unit, schema, and extension contract tests for changed behavior.
 - Test enabled and disabled paths so instrumentation does not alter Pi semantics.
 - Before every commit, run `bun run lint` from the repository root and fix all ESLint errors and warnings. Do not commit while lint issues remain or bypass rules to make the check pass. `bun run lint:fix` applies available automatic fixes; rerun lint afterwards.
