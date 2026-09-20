@@ -18,6 +18,7 @@ export default function incrementalCompaction(pi: ExtensionAPI) {
     const metadata = { role: "aux_incremental", provider: block.provider, model: block.model };
     const started = performance.now();
     emit("incremental.aux_call.started", metadata, ids);
+    let terminalEmitted = false;
     try {
       const model = context.modelRegistry.find(String(block.provider), String(block.model));
       if (!model) throw new Error("Compaction model unavailable");
@@ -33,12 +34,13 @@ export default function incrementalCompaction(pi: ExtensionAPI) {
       }, stop_reason: response.stopReason };
       if (response.stopReason === "error" || response.stopReason === "aborted" || response.stopReason === "length") {
         emit("incremental.aux_call.failed", payload, ids);
-        throw new CompletedFailure();
+        terminalEmitted = true;
+        throw new Error("Auxiliary response failed");
       }
       emit("incremental.aux_call.completed", payload, ids);
       return response.content.filter(c => c.type === "text").map(c => c.text).join("\n");
-    } catch (error) {
-      if (!(error instanceof CompletedFailure)) emit("incremental.aux_call.failed", { ...metadata, duration_ms: performance.now() - started, usage_reported: null }, ids);
+    } catch {
+      if (!terminalEmitted) emit("incremental.aux_call.failed", { ...metadata, duration_ms: performance.now() - started, usage_reported: null }, ids);
       throw new Error("Auxiliary compaction call failed");
     }
   };
@@ -56,4 +58,3 @@ export default function incrementalCompaction(pi: ExtensionAPI) {
     return { messages: await engine.context(event.messages) };
   });
 }
-class CompletedFailure extends Error {}

@@ -31,7 +31,7 @@ export class Engine {
     this.previous = fingerprints;
     // Preserve the first user turn as an exact prefix and keep the current user turn raw.
     const starts = messages.flatMap((m, i) => m.role === "user" ? [i] : []);
-    if (this.cursor === 0 && starts.length > 1) this.cursor = starts[1]!;
+    if (this.cursor === 0 && starts.length > 1) this.cursor = starts[1] ?? 0;
     const end = starts.at(-1) ?? 0;
     const tail = messages.slice(this.cursor);
     if (starts.length > 2 && end > this.cursor && tokens(tail) >= this.config.thresholdTokens) {
@@ -52,7 +52,7 @@ export class Engine {
         if (after >= tokens(source)) throw new Error("Compaction did not reduce context");
         const capsule: Capsule = Object.freeze({ id, schema_version: "1.0.0", created_at: new Date().toISOString(), source_start: this.cursor, source_end: end, source_sha256: hash(source), tokens_before: tokens(source), tokens_after: after, message: Object.freeze(message) });
         this.capsules.push(capsule); this.active.push(capsule); this.cursor = end;
-        const { message: _, ...metadata } = capsule;
+        const metadata = { id: capsule.id, schema_version: capsule.schema_version, created_at: capsule.created_at, source_start: capsule.source_start, source_end: capsule.source_end, source_sha256: capsule.source_sha256, tokens_before: capsule.tokens_before, tokens_after: capsule.tokens_after };
         this.emit("incremental.capsule.created", metadata, correlation);
       } catch {
         this.emit("incremental.capsule.failed", { reason: "pipeline_failed_or_nonreducing" }, correlation);
