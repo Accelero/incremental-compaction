@@ -30,5 +30,6 @@ This repository develops extensions and benchmarks for vanilla Pi. Keep changes 
 
 - Add focused unit, schema, and extension contract tests for changed behavior.
 - Test enabled and disabled paths so instrumentation does not alter Pi semantics.
-- Run `bun run check` from the repository root before committing (ESLint, TypeScript, and tests), plus any relevant container smoke test. Fix lint findings rather than broadly disabling rules; `bun run lint:fix` applies available automatic fixes.
+- Before every commit, run `bun run lint` from the repository root and fix all ESLint errors and warnings. Do not commit while lint issues remain or bypass rules to make the check pass. `bun run lint:fix` applies available automatic fixes; rerun lint afterwards.
+- Run `bun run check` from the repository root before committing (ESLint, TypeScript, and tests), plus any relevant container smoke test.
 - Do not claim an empirical improvement without a reproducible run artifact tied to its code, configuration, benchmark, and model versions.
