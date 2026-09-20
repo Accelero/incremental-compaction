@@ -7,8 +7,17 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
-    "types": ["bun"]
+    "types": [
+      "bun"
+    ]
   },
-  "include": ["pi-plugins/**/*.ts"],
-  "exclude": ["**/node_modules", "sources", "artifacts"]
+  "include": [
+    "pi-plugins/**/*.ts",
+    "shared/**/*.ts"
+  ],
+  "exclude": [
+    "**/node_modules",
+    "sources",
+    "artifacts"
+  ]
 }

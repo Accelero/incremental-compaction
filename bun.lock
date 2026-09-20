@@ -7,6 +7,8 @@
       "devDependencies": {
         "@earendil-works/pi-coding-agent": "0.86.1",
         "@eslint/js": "10.0.1",
+        "@incremental-compaction/telemetry-core": "file:./pi-plugins/telemetry-core",
+        "@incremental-compaction/usage": "file:./shared/usage",
         "@types/bun": "1.3.10",
         "eslint": "10.11.0",
         "globals": "17.12.0",
@@ -153,6 +155,10 @@
     "@humanwhocodes/module-importer": ["@humanwhocodes/module-importer@1.0.1", "", {}, "sha512-bxveV4V8v5Yb4ncFTT3rPSgZBOpCkjfK0y4oVVVJwIuDVBRMDXrPyXRL988i5ap9m9bnyEEjWfm5WkBmtffLfA=="],
 
     "@humanwhocodes/retry": ["@humanwhocodes/retry@0.4.3", "", {}, "sha512-bV0Tgo9K4hfPCek+aMAn81RppFKv2ySDQeMoSZuvTASywNTnVJCArCZE2FWqpvIatKu7VMRLWlR1EazvVhDyhQ=="],
+
+    "@incremental-compaction/telemetry-core": ["@incremental-compaction/telemetry-core@file:pi-plugins/telemetry-core", { "devDependencies": { "@types/bun": "1.3.10", "typescript": "5.9.3" }, "peerDependencies": { "@earendil-works/pi-coding-agent": "0.86.1" } }],
+
+    "@incremental-compaction/usage": ["@incremental-compaction/usage@file:shared/usage", {}],
 
     "@keyv/bigmap": ["@keyv/bigmap@1.3.1", "", { "dependencies": { "hashery": "^1.4.0", "hookified": "^1.15.0" }, "peerDependencies": { "keyv": "^5.6.0" } }, "sha512-WbzE9sdmQtKy8vrNPa9BRnwZh5UF4s1KTmSK0KUVLo3eff5BlQNNWDnFOouNpKfPKDnms9xynJjsMYjMaT/aFQ=="],
 
