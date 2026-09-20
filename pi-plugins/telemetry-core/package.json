@@ -1,0 +1,11 @@
+{
+  "name": "@incremental-compaction/telemetry-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { "./protocol": "./src/protocol.ts" },
+  "pi": { "extensions": ["./index.ts"] },
+  "scripts": { "test": "bun test", "check": "tsc --noEmit" },
+  "peerDependencies": { "@earendil-works/pi-coding-agent": "0.86.1" },
+  "devDependencies": { "@types/bun": "1.3.10", "typescript": "5.9.3" }
+}

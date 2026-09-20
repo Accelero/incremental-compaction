@@ -1,0 +1,89 @@
+# Telemetry core
+
+Vanilla Pi extension providing a shared telemetry protocol and session-grouped JSONL recording. Tested against Pi **0.86.1**, with Bun **1.4.2**. Runtime uses Node-compatible APIs; Bun manages development and tests.
+
+## Run
+
+From the repository root:
+
+```sh
+pi -e ./pi-plugins/telemetry-core/index.ts --telemetry-dir ./artifacts/telemetry
+```
+
+Load this extension before producer extensions. Producers emit from `session_start` or later, never from their factory. Core records only submitted telemetry; the forthcoming `pi-telemetry` extension will produce Pi model/tool/turn metrics.
+
+Configuration, in precedence order: CLI flag, environment, default.
+
+| Flag | Environment | Default |
+| --- | --- | --- |
+| `--telemetry-dir` | `PI_TELEMETRY_DIR` | `artifacts/telemetry`, relative to Pi's working directory |
+| `--telemetry-run-id` | `PI_TELEMETRY_RUN_ID` | Generated UUID for this recording |
+| `--telemetry-disabled` | `PI_TELEMETRY_DISABLED=1` | Enabled; either setting disables recording |
+| `--telemetry-fsync` | — | Disabled; enable to sync each event |
+
+`/telemetry-status` shows the destination and accepted/rejected/write-failure/flush-failure counts. Files are created lazily on the first accepted event. Disabled or unused telemetry creates no files.
+
+```text
+<telemetry-dir>/
+  <encoded-pi-session-id>/
+    <encoded-run-id>/
+      events.<recording-uuid>.jsonl
+```
+
+Resuming, reloading, or forking opens a new recording. Existing files are never truncated or reopened by a new recording. Supply the same run ID to associate recordings with one experiment. `recording_id` identifies each independent sequence and monotonic clock; `sequence` begins at 1 in each recording. Cross-recording consumers must retain that identity rather than treating sequence numbers as globally unique. Directory IDs are percent-encoded to prevent path traversal. Use a telemetry directory owned by the agent user; parent-directory symlinks are not sandboxed by the plugin.
+
+## Producer interface
+
+The `./protocol` package export has no filesystem, Pi runtime, or exporter dependencies. Producers can depend on the local package for this export, or use a relative source import while developing in this repository:
+
+```ts
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { createTelemetryProducer } from "../telemetry-core/src/protocol.ts";
+
+export default function example(pi: ExtensionAPI) {
+  const telemetry = createTelemetryProducer(pi.events, "incremental-compaction");
+
+  pi.on("session_start", (_event, ctx) => {
+    telemetry.emit({
+      event_type: "incremental.aux_call.completed",
+      session_id: ctx.sessionManager.getSessionId(),
+      correlation: { model_call_id: "call-1", compaction_id: "compact-1" },
+      metrics: [
+        { name: "aux.input_tokens", value: 1200, unit: "tokens" },
+        { name: "aux.reasoning_tokens", value: null, unit: "tokens" },
+        { name: "aux.cache_read_tokens", value: 0, unit: "tokens" },
+      ],
+      payload: { role: "aux_incremental", usage_source: "provider" },
+    });
+  });
+}
+```
+
+`telemetry.metric({ name, value, kind?, unit?, attributes? }, correlation?)` emits a `metric.sample` event. Metric names, units, attribute keys, event types, and JSON payload fields are open-ended. Values must be finite numbers or `null`. Kind is `gauge`, `counter`, or `histogram`; each entry is a sample, with no automatic accumulation or aggregation. Producers must document whether a counter sample is a delta or cumulative total. Token-specific validation, provider normalization, and cost derivation belong to subsequent adapters; core does not invent or transform usage values.
+
+Without importing the helper, emit `{ schema_version: "1.0.0", source, event_type, payload?, metrics?, correlation?, session_id? }` on `experiment:telemetry:v1`. Unsupported versions and unknown envelope fields are rejected. Domain data belongs in `payload`, `metrics`, or `correlation`. Optional `session_id` guards delayed operations against misattribution. Prefer setting it for asynchronous work.
+
+The bus provides no persistence acknowledgment. The helper's boolean means dispatch succeeded; it does not mean core was installed or the event was recorded. Listener failures are caught to preserve producer behavior.
+
+## Data handling and failure behavior
+
+Each event is validated, snapshotted, redacted and enriched with schema version, event/run/recording/session IDs, sequence, wall-clock time and elapsed monotonic nanoseconds. Nanoseconds are decimal strings to avoid JSON number precision loss. Events over 1 MiB and payloads deeper than 32 levels are rejected. Non-JSON values, cycles, infinities and NaNs are rejected rather than silently converted.
+
+Default redaction removes common credential keys, environment maps and common conversation fields, plus bearer credentials in strings. `PI_TELEMETRY_REDACT_KEYS` adds comma-separated case-insensitive keys. Values from environment variables whose names contain KEY, TOKEN, SECRET, PASSWORD or CREDENTIAL are replaced in string values. Redaction is defense in depth, not a classifier for arbitrary private text: producers must allowlist telemetry fields and omit private prompts, task text and tool output. Do not put secrets in field names, identifiers, metric names or output paths.
+
+Writes use synchronous append with restrictive permissions (new files 0600, directories 0700). This intentionally adds disk latency to event emission; overhead must be measured before benchmarks. Default writes reach the OS before the bus handler returns; session shutdown calls `fsync`. With `--telemetry-fsync`, every event is synced, including events from producer shutdown handlers that execute after core's own handler. No user-space write queue or file descriptor remains open between events.
+
+Invalid events are rejected. A write failure marks the recording failed and stops subsequent writes, preserving any complete prefix and possible partial final line. Diagnostics contain fixed error codes rather than payloads or filesystem error strings, and appear at most once per error code. Core remains fail-open; `/telemetry-status` exposes failure counts. A process crash can leave a partial final line, and default mode cannot promise survival of power loss. Consumers should retain the original evidence and parse only complete lines when recovering an interrupted file.
+
+## Development and scope
+
+```sh
+cd pi-plugins/telemetry-core
+bun install --frozen-lockfile
+bun run check
+bun test
+```
+
+Tests cover protocol validation, arbitrary metrics, ordering, redaction, JSONL writes, session separation, reloads, disabled mode and sink failures. A keyless contract test loads the actual extension through pinned Pi's resource loader and lifecycle runner, with a synthetic producer and no API request.
+
+This is the first working portion of M1/M2. OTEL, provider-specific schemas and normalization, generated JSON Schema, strict benchmark-required mode, manifests, compression, recovery tooling and Docker qualification remain planned. The synchronous sink interface is an internal persistence boundary; a later OTEL adapter must enqueue asynchronous export only after canonical append succeeds.

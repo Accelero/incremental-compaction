@@ -436,6 +436,12 @@ evaluations.parquet
 
 ## Initial implementation slice
 
+### Implementation status (2026-09-20)
+
+`pi-plugins/telemetry-core` now implements an open producer protocol, arbitrary metric samples, runtime validation, redaction, canonical envelopes, memory/JSONL sinks and Pi lifecycle integration. JSONL is grouped by session and run, with separate recording files for reload/resume. Sequence numbers and elapsed time are scoped to each recording. See its README for configuration, the producer API and verified behavior.
+
+M1/M2 remain in progress: domain-specific schemas, generated JSON Schema, usage normalization, strict benchmark-required mode, terminal manifests and compressed finalization are not implemented. G1/G2 are not yet claimed complete. The following original slice remains the milestone target.
+
 The first coding slice stops at G2 and should be small enough to review as one coherent change:
 
 1. Create the telemetry protocol and canonical event schemas.

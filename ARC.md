@@ -170,19 +170,21 @@ Every JSONL line uses a shared envelope:
   "schema_version": "1.0.0",
   "event_id": "evt_...",
   "run_id": "run_...",
+  "recording_id": "recording_...",
   "sequence": 42,
   "event_type": "model_call.completed",
   "source": "pi-extension",
   "wall_time": "2026-09-20T14:31:22.123Z",
-  "monotonic_ns": 81722311042,
+  "monotonic_ns": "81722311042",
   "session_id": "session_...",
-  "turn_id": "turn_...",
-  "model_call_id": "call_...",
+  "correlation": { "turn_id": "turn_...", "model_call_id": "call_..." },
   "payload": {}
 }
 ```
 
-`sequence` defines canonical run order. Wall-clock and monotonic timestamps support timeline reconstruction and duration measurement. Event payloads are redacted before persistence or export; credentials, authorization headers, environment values, and private task data must not be logged.
+`sequence` defines canonical order within a recording. Each extension initialization receives a unique `recording_id`; the pair `(recording_id, sequence)` disambiguates reloads and resumed sessions within a run. Wall-clock and monotonic timestamps support timeline reconstruction and duration measurement. Monotonic nanoseconds are serialized as decimal strings and measured from recording initialization. Event payloads are redacted before persistence or export; credentials, authorization headers, environment values, and private task data must not be logged.
+
+The initial interactive JSONL implementation writes to a configurable base directory using `<base>/<encoded-session-id>/<encoded-run-id>/events.<recording-id>.jsonl`. Producers may submit arbitrary JSON payloads and metric samples through the protocol. Custom correlation IDs live under `correlation`; core owns the envelope IDs. The benchmark artifact finalization layout below remains a later runner responsibility.
 
 ## Model usage and cost
 
