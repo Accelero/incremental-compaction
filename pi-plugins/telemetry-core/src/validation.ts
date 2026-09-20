@@ -4,8 +4,9 @@ const envelopeKeys = new Set([
   "schema_version", "source", "event_type", "session_id", "correlation", "payload", "metrics",
 ]);
 function object(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
 }
 function label(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 256;

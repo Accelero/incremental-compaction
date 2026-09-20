@@ -2,6 +2,8 @@
 
 Vanilla Pi extension providing a shared telemetry protocol and session-grouped JSONL recording. Tested against Pi **0.86.1**, with Bun **1.4.2**. Runtime uses Node-compatible APIs; Bun manages development and tests.
 
+For plugin authors, [INTERFACE.md](./INTERFACE.md) defines the producer API, wire schema, lifecycle requirements, examples, and delivery guarantees.
+
 ## Run
 
 From the repository root:
@@ -76,6 +78,8 @@ Writes use synchronous append with restrictive permissions (new files 0600, dire
 Invalid events are rejected. A write failure marks the recording failed and stops subsequent writes, preserving any complete prefix and possible partial final line. Diagnostics contain fixed error codes rather than payloads or filesystem error strings, and appear at most once per error code. Core remains fail-open; `/telemetry-status` exposes failure counts. A process crash can leave a partial final line, and default mode cannot promise survival of power loss. Consumers should retain the original evidence and parse only complete lines when recovering an interrupted file.
 
 ## Development and scope
+
+Run `bun install --frozen-lockfile` and `bun run check` from the repository root for the full lint, type-check, and test gate used by CI. The commands below remain available for standalone plugin type checking and tests:
 
 ```sh
 cd pi-plugins/telemetry-core

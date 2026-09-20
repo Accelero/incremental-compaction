@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { TelemetryCore } from "../src/core.ts";
 import { createTelemetryProducer, SCHEMA_VERSION, TELEMETRY_CHANNEL } from "../src/protocol.ts";
 import { JsonlSink, MemorySink } from "../src/sinks.ts";
+import { readEvents } from "./read-events.ts";
 
 const dirs: string[] = [];
 const temp = () => { const dir = mkdtempSync(join(tmpdir(), "pi-telemetry-test-")); dirs.push(dir); return dir; };
@@ -45,7 +46,7 @@ test("canonical order follows bus arrival and payloads are snapshotted", async (
   const input = sample();
   core.record(input);
   input.payload.count = 100;
-  await Promise.all(Array.from({ length: 99 }, async () => { core.record(sample()); }));
+  await Promise.all(Array.from({ length: 99 }, () => Promise.resolve().then(() => core.record(sample()))));
   expect(sink.events[0].payload?.count).toBe(1);
   expect(sink.events.map(e => e.sequence)).toEqual(Array.from({ length: 100 }, (_, i) => i + 1));
   expect(new Set(sink.events.map(e => e.event_id)).size).toBe(100);
@@ -93,7 +94,7 @@ test("JSONL persists exact records, flushes, and uses private permissions", () =
   expect(core.flush()).toBe(true);
   const text = readFileSync(path, "utf8");
   expect(text.endsWith("\n")).toBe(true);
-  const rows = text.trimEnd().split("\n").map(line => JSON.parse(line));
+  const rows = readEvents(path);
   expect(rows.map(row => row.sequence)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   expect(statSync(path).mode & 0o777).toBe(0o600);
 });
@@ -134,6 +135,5 @@ test("abrupt process termination preserves completed JSONL lines", () => {
     process.kill(process.pid, 'SIGKILL');
   `]);
   expect(child.signalCode).toBe("SIGKILL");
-  const lines = readFileSync(path, "utf8").trimEnd().split("\n");
-  expect(lines.map(line => JSON.parse(line).sequence)).toEqual([1, 2]);
+  expect(readEvents(path).map(event => event.sequence)).toEqual([1, 2]);
 });

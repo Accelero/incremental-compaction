@@ -50,7 +50,7 @@ export function createTelemetryProducer(bus: TelemetryBus, source: string) {
   };
   return {
     emit,
-    metric(metric: Metric, correlation?: Record<string, string>): boolean {
+    metric: (metric: Metric, correlation?: Record<string, string>): boolean => {
       return emit({ event_type: "metric.sample", metrics: [metric], correlation });
     },
   };

@@ -50,8 +50,7 @@ export default function telemetryCore(pi: ExtensionAPI) {
         redaction: {
           keys: (process.env.PI_TELEMETRY_REDACT_KEYS ?? "").split(",").filter(Boolean),
           values: Object.entries(process.env)
-            .filter(([key, value]) => /(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)/i.test(key) && !!value)
-            .map(([, value]) => value!),
+            .flatMap(([key, value]) => /(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)/i.test(key) && value ? [value] : []),
         },
         onError: report,
       });
@@ -70,10 +69,11 @@ export default function telemetryCore(pi: ExtensionAPI) {
   });
   pi.registerCommand("telemetry-status", {
     description: "Show local telemetry destination and recording health",
-    handler: async (_args, ctx) => {
+    handler: (_args, ctx) => {
       const message = JSON.stringify({ status, path: outputPath, ...core?.health });
       if (ctx.hasUI) ctx.ui.notify(message, "info");
       else process.stderr.write(message + "\n");
+      return Promise.resolve();
     },
   });
 }
