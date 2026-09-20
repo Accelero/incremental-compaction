@@ -11,10 +11,11 @@ export default function helloWorld(pi: ExtensionAPI) {
 
   pi.registerCommand("hello-world", {
     description: "Show the incremental-compaction extension greeting",
-    handler: async (_args, ctx) => {
+    handler: (_args, ctx) => {
       if (ctx.hasUI) {
         ctx.ui.notify(GREETING, "info");
       }
+      return Promise.resolve();
     },
   });
 }

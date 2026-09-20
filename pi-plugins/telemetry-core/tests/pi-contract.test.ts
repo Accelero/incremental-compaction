@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createEventBus, DefaultResourceLoader, ExtensionRunner, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { createTelemetryProducer, TELEMETRY_CHANNEL } from "../src/protocol.ts";
+import { readEvents } from "./read-events.ts";
 
 test("pinned Pi loads the extension and records producer lifecycle events without a model request", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "pi-telemetry-contract-"));
@@ -37,9 +38,9 @@ test("pinned Pi loads the extension and records producer lifecycle events withou
     const files = readdirSync(join(cwd, "telemetry"), { recursive: true }).filter(p => String(p).endsWith(".jsonl"));
     expect(files).toHaveLength(1);
     const path = join(cwd, "telemetry", String(files[0]));
-    const rows = readFileSync(path, "utf8").trim().split("\n").map(line => JSON.parse(line));
+    const rows = readEvents(path);
     expect(rows.map(row => row.event_type)).toEqual(["metric.sample", "fixture.finished"]);
-    expect(rows[0].metrics[0].value).toBe(123);
+    expect(rows[0].metrics?.[0].value).toBe(123);
     expect(rows[0].session_id).toBe(manager.getSessionId());
     bus.emit(TELEMETRY_CHANNEL, { anything: "stale runtime should be unsubscribed" });
     expect(readFileSync(path, "utf8").trim().split("\n")).toHaveLength(2);

@@ -77,6 +77,8 @@ Invalid events are rejected. A write failure marks the recording failed and stop
 
 ## Development and scope
 
+Run `bun install --frozen-lockfile` and `bun run check` from the repository root for the full lint, type-check, and test gate used by CI. The commands below remain available for standalone plugin type checking and tests:
+
 ```sh
 cd pi-plugins/telemetry-core
 bun install --frozen-lockfile
