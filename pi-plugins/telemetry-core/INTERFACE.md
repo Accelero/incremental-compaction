@@ -6,6 +6,8 @@ This document describes the implemented interface in telemetry-core **0.1.0**, t
 
 Producers submit events through Pi's shared `pi.events` bus. Telemetry-core validates, snapshots, redacts, enriches, and appends accepted events to JSONL. Producers do not write telemetry files or call the core instance or its sinks.
 
+Core is domain-agnostic: validation covers generic envelope/metric structure, not provider-specific tokens, model roles, usage completeness, or pricing. Plugins do not need LLM usage fields to integrate. Producer adapters own domain interpretation and may share pure, versioned usage schemas/mapping utilities outside core. Analysis owns authoritative cost derivation; the benchmark runner enforces domain completeness gates. Future OTEL transport remains generic, with modular domain projections over producer-supplied fields.
+
 | Contract | Value |
 | --- | --- |
 | Event-bus channel | `experiment:telemetry:v1` |
@@ -107,6 +109,8 @@ Only the fields above are accepted on each metric. Metric names and units are op
 - A producer must document whether a counter value is a delta or a cumulative total, including its reset scope. Prefer explicit names such as `tools.failed.delta` and `tools.failed.total`.
 - Use attributes for labels such as model, provider, role, or strategy. Use correlation for operation identity.
 - Core does not calculate costs, normalize provider usage, infer cache misses, or reconcile totals. Avoid counting the same usage once in an event and again as an independent usage record downstream.
+
+For model usage, preserve the exact Pi source object in the producer's documented payload field (`pi_usage`, or incremental compaction's current `usage_reported`). Do not replace it with normalized values. An optional `usage_normalized` view should include source and mapping-version provenance, with `null` for unknown fields; these are domain conventions, not new required envelope fields. When no verified mapping exists, retain the source evidence and leave normalization unavailable. Reuse shared domain utilities across main and auxiliary producers to avoid divergent accounting. Existing integrations without mapping versions remain generic valid events, but must not be presented as a verified normalized contract. Exact Pi usage is not the same as a raw provider response.
 
 The `metric` shorthand cannot attach `session_id` or a payload. Use `emit({ event_type: "metric.sample", session_id, metrics: [...] })` when those are needed.
 
@@ -236,7 +240,7 @@ Writes are synchronous: the producer's bus call incurs validation and disk-write
 
 Invalid events are rejected and recording continues. An append failure stops subsequent writes to that recording because its final line may be partial. Core handles these failures without throwing into producers and emits fixed diagnostic codes to stderr, at most once per code per initialization. Interrupted logs may have a partial final line; preserve the source and recover only complete lines.
 
-There is no strict benchmark-required mode, terminal manifest, automatic compression, provider usage adapter, OTEL exporter, runtime sink-registration API, or generated JSON Schema yet. The internal `TelemetrySink` interface is for core implementation and testing, not a cross-plugin integration API.
+There is no strict benchmark-required mode, terminal manifest, automatic compression, OTEL exporter, runtime sink-registration API, or generated generic JSON Schema yet. Provider usage adapters and domain schemas are deliberately outside core's responsibility. The internal `TelemetrySink` interface is for core implementation and testing, not a cross-plugin integration API.
 
 ## Producer integration checklist
 

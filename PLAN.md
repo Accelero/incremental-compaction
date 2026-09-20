@@ -22,6 +22,7 @@ The platform must record exact provider-reported main and auxiliary model usage,
 - Preserve vanilla Pi behavior when telemetry and incremental compaction are disabled.
 - Use public Pi extension APIs; do not depend on private internals or monkey-patch provider networking.
 - Keep telemetry producers independent of JSONL, OTEL, and Langfuse.
+- Keep telemetry-core domain-agnostic: structural validation and persistence belong to core; source-usage interpretation belongs to producer adapters and shared domain utilities; authoritative costs belong to analysis.
 - Maintain one canonical event protocol and one canonical JSONL writer.
 - Persist JSONL before asynchronously exporting an event to OTEL.
 - Treat missing provider usage as missing, not zero.
@@ -37,7 +38,6 @@ pi-plugins/
 │   │   ├── protocol/
 │   │   ├── hub/
 │   │   ├── redaction/
-│   │   ├── normalization/
 │   │   └── sinks/
 │   └── tests/
 ├── pi-telemetry/
@@ -46,6 +46,9 @@ pi-plugins/
 └── incremental-compaction/
     ├── src/
     └── tests/
+
+shared/
+└── usage/               planned domain schemas and versioned pure mapping utilities
 
 configs/
 ├── telemetry/
@@ -139,7 +142,7 @@ M3 Pi telemetry     M4 Incremental compaction telemetry
 
 - Define the canonical envelope and correlation identifiers.
 - Define the `experiment:telemetry:v1` Pi event-bus channel.
-- Define typed producer events for:
+- Define generic events and arbitrary metric samples in core's protocol. Define optional domain contracts outside core, for later adapter implementation, covering:
   - sessions, agents, turns, and model calls;
   - context samples;
   - tool calls and failures;
@@ -149,14 +152,14 @@ M3 Pi telemetry     M4 Incremental compaction telemetry
   - telemetry health and sink status.
 - Define a protocol-only producer helper that performs no I/O.
 - Define schema evolution and compatibility rules.
-- Add JSON Schema output and TypeScript types from one source definition.
+- Add generic JSON Schema output and TypeScript types from one source definition; keep model/provider-specific schemas in shared domain utilities outside core.
 - Add deterministic ID helpers for event and operation correlation.
 
 ### Tests
 
 - Every event type validates.
 - Unknown fields and unknown event versions follow the declared compatibility policy.
-- Invalid token values, timestamps, roles, or correlation identifiers are rejected.
+- Invalid envelope timestamps, metric structures, or correlation identifiers are rejected by core's structural validation. Token/role semantics are tested separately with the domain contracts in M3/M4.
 - Type-level producer examples compile without loading telemetry-core at runtime.
 
 ### Exit gate G1
@@ -172,7 +175,7 @@ M3 Pi telemetry     M4 Incremental compaction telemetry
 - Subscribe to the versioned `pi.events` telemetry channel.
 - Add canonical sequence numbers, event IDs, wall time, monotonic time, and run metadata.
 - Implement deterministic redaction before persistence or export.
-- Implement usage normalization with `null` for missing data.
+- Preserve producer payloads and nullable metric values without interpreting token accounting; apply only configured redaction and envelope enrichment.
 - Implement the append-only JSONL sink.
 - Implement partial-file lifecycle and graceful flush:
 
@@ -197,7 +200,7 @@ benchmark-required
 - Concurrent producer events receive one total order.
 - Abrupt termination leaves a parseable prefix.
 - Redaction removes configured secrets and authorization material.
-- Missing usage remains `null`.
+- Explicit `null` values and omitted optional source fields remain distinct; unknown domain event types and arbitrary metrics are accepted when structurally valid.
 - OTEL is not required for JSONL operation.
 - Disabled telemetry creates no files and does not affect Pi.
 - Required mode fails before agent execution when JSONL cannot initialize.
@@ -205,7 +208,7 @@ benchmark-required
 ### Exit gate G2
 
 - A synthetic event sequence produces validated canonical JSONL and a terminal manifest.
-- JSONL replay yields the same normalized event values.
+- JSONL replay yields the same recorded canonical values without renormalizing producer usage.
 
 ## Milestone 3: Pi telemetry extension
 
@@ -226,6 +229,8 @@ model_select and extension failures where available
 ```
 
 - Record one completed main-model usage event per authoritative assistant `message_end`.
+- Preserve exact Pi source usage (`pi_usage`) and its field presence. Implement optional normalized usage through shared domain utilities outside core, with source and mapping-version provenance and `null` for unknown normalized fields.
+- Own domain validation in this adapter; report incomplete usage for the benchmark runner without preventing core from retaining structurally valid evidence.
 - Record first-token and completion timing without persisting every cumulative streaming snapshot in canonical JSONL.
 - Record turn count, provider request-attempt count where observable, retries, and stop reasons separately.
 - Record context estimates and context-window fraction before model calls.
@@ -237,6 +242,7 @@ model_select and extension failures where available
 ### Tests
 
 - Fixture assistant messages map all usage fields exactly.
+- Source usage remains intact when normalization is unavailable or mappings change; shared mapping fixtures cover main and auxiliary producers.
 - Reasoning remains a subset of output and is not double-counted.
 - Cache hit/miss formulas match the provider contract.
 - Tool failures and compaction failures are retained.
@@ -265,6 +271,7 @@ incremental.retrieval.started/completed/failed
 
 - Give every capsule a stable run-local ID, source turn range, timestamp, token counts, schema version, and external raw-artifact references.
 - Capture exact auxiliary response `Usage` returned by Pi's model registry.
+- Preserve the existing `usage_reported` source field. Own auxiliary normalization in the producer adapter, reusing M3's shared domain schemas/mappings; emit mapping provenance alongside derived fields without changing source evidence.
 - Classify auxiliary calls separately from main and traditional compaction calls.
 - Ensure prior capsules are immutable.
 - Make telemetry emission no-op and fail-open when telemetry-core is absent or disabled.
@@ -272,6 +279,7 @@ incremental.retrieval.started/completed/failed
 ### Tests
 
 - Main and auxiliary usage are never double-counted.
+- The same usage fixture yields consistent normalized results through both producer adapters; no provider-specific mapping is required in core.
 - Every auxiliary start has one completion or failure.
 - Every capsule references a valid source range.
 - Existing capsules are not rewritten.
@@ -320,11 +328,12 @@ incremental-compaction
 ### Work
 
 - Implement OTEL as a telemetry-core sink over canonical events.
+- Keep export transport generic and domain span mappings modular, with a generic path for unknown plugin events.
 - Map run/session activity to a root span and nested agent spans.
 - Map main, auxiliary, and traditional compaction calls to generation spans.
 - Map tools, capsules, compactions, retrievals, and evaluations to nested spans or events.
 - Include canonical `run_id` and role fields on every relevant observation.
-- Map normalized usage to non-overlapping Langfuse usage attributes.
+- Map producer-normalized usage to non-overlapping Langfuse usage attributes in the domain projection; do not normalize provider usage inside the core exporter.
 - Implement bounded asynchronous export, retry limits, sink-health reporting, and shutdown flush.
 - Implement offline JSONL-to-OTEL replay using the same mapper.
 - Support a generic OTLP/HTTP traces endpoint rather than Langfuse-specific producer logic.
@@ -380,7 +389,7 @@ minio
 
 ### Work
 
-- Implement a deterministic, versioned JSONL normalizer producing:
+- Implement an analysis-owned, deterministic, versioned JSONL-to-table converter producing:
 
 ```text
 runs.parquet
@@ -393,6 +402,7 @@ evaluations.parquet
 ```
 
 - Add versioned pricing configurations and cost recomputation.
+- Reuse shared domain mappings when deriving usage from source evidence; record mapping/pricing versions and never rewrite canonical JSONL or exact source usage.
 - Preserve provider/Pi-reported cost separately from recomputed cost.
 - Add DuckDB or Polars queries for:
   - totals by run and model role;
@@ -440,14 +450,14 @@ evaluations.parquet
 
 `pi-plugins/telemetry-core` now implements an open producer protocol, arbitrary metric samples, runtime validation, redaction, canonical envelopes, memory/JSONL sinks and Pi lifecycle integration. JSONL is grouped by session and run, with separate recording files for reload/resume. Sequence numbers and elapsed time are scoped to each recording. See its README for configuration, the producer API and verified behavior.
 
-M1/M2 remain in progress: domain-specific schemas, generated JSON Schema, usage normalization, strict benchmark-required mode, terminal manifests and compressed finalization are not implemented. G1/G2 are not yet claimed complete. The following original slice remains the milestone target.
+M1/M2 remain in progress: generated generic JSON Schema, strict benchmark-required mode, terminal manifests and compressed finalization are not implemented. Provider-specific schemas and usage normalization belong to M3/M4's producer adapters and shared domain utilities, not core. Current producers may retain exact source usage without a verified normalization mapping. G1/G2 are not yet claimed complete. The following original slice remains the milestone target.
 
 The first coding slice stops at G2 and should be small enough to review as one coherent change:
 
 1. Create the telemetry protocol and canonical event schemas.
 2. Implement the telemetry hub and in-memory sink.
 3. Implement the append-only JSONL sink and partial-file lifecycle.
-4. Add redaction and null-preserving usage normalization.
+4. Add redaction and lossless, null-preserving handling of arbitrary producer data, without usage normalization.
 5. Add unit, schema, ordering, and crash-prefix tests.
 6. Add a minimal `telemetry-core` Pi extension that subscribes to the shared event channel.
 

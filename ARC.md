@@ -28,7 +28,7 @@ The initial platform uses four complementary systems:
 
 The agent runtime is vanilla Pi with three project extensions:
 
-- **`telemetry-core`** is the telemetry platform. It validates and enriches producer events, owns the canonical JSONL writer, and optionally projects the same events to OpenTelemetry.
+- **`telemetry-core`** is the domain-agnostic telemetry platform. It validates generic event/metric structure, enriches envelopes, owns the canonical JSONL writer, and optionally exports the same events through configurable OpenTelemetry projections. Any plugin supporting the protocol can submit events; Pi/model-specific fields are not required.
 - **`pi-telemetry`** adapts native Pi lifecycle events into the telemetry protocol. It contains no persistence or exporter implementation.
 - **`incremental-compaction`** implements the experimental strategy and optionally emits auxiliary-model, capsule, reconstruction, and retrieval events through the same protocol.
 
@@ -94,10 +94,10 @@ Producer events contain a source, event type, operation identifier, correlation 
 
 `telemetry-core` owns:
 
-- schema validation and compatibility checks;
+- structural envelope/metric validation and protocol compatibility checks;
 - canonical ordering and event envelopes;
 - run/session metadata enrichment;
-- deterministic redaction and usage normalization;
+- deterministic redaction, preserving non-sensitive producer values without domain interpretation;
 - sink registration, health, buffering, flushing, and shutdown;
 - the mandatory benchmark JSONL sink;
 - the optional asynchronous OTEL trace sink;
@@ -105,13 +105,19 @@ Producer events contain a source, event type, operation identifier, correlation 
 
 The JSONL sink is processed before derived sinks. An OTEL or Langfuse failure must not interrupt Pi, incremental compaction, or canonical recording. In strict benchmark mode, failure to initialize or finalize the JSONL sink invalidates the run before results are accepted.
 
+Core does not own provider/Pi usage schemas, token normalization, cache semantics, model roles, pricing, or domain-specific completeness checks. It must accept structurally valid events from unrelated plugins without requiring LLM fields. Domain schemas and pure, versioned mapping utilities belong outside core and may be shared by producer adapters and analysis. Core neither imports those utilities to reinterpret payloads nor rewrites recorded usage.
+
 ### Pi telemetry adapter
 
 `pi-telemetry` maps public Pi extension hooks into canonical producer events. It records sessions, agent runs, turns, completed model calls, first-token timing, context estimates, tool calls, tool failures, traditional compactions, model changes, and extension failures. It contains no JSONL or OTEL implementation.
 
+This adapter owns interpretation of Pi-reported usage. It preserves the source usage object and may emit a separate normalized view using shared domain utilities. It records mapping provenance and reports domain completeness independently of core's structural acceptance.
+
 ### Incremental compaction producer
 
 `incremental-compaction` emits events for auxiliary model calls, immutable capsules, context reconstruction, and retrieval. This integration is optional and fail-open. The compaction strategy must behave identically when `telemetry-core` is missing, disabled, degraded, or unable to export OTEL.
+
+Its producer adapter owns auxiliary usage mapping and should reuse the same domain schema/utilities as `pi-telemetry`. Source usage remains intact alongside any derived fields; telemetry-core does not normalize it.
 
 ### Extension loading
 
@@ -199,35 +205,46 @@ evaluator
 cache_warm
 ```
 
-Usage is stored at three levels:
+Usage ownership is explicit:
+
+| Responsibility | Owner |
+| --- | --- |
+| Generic validation, redaction, ordering, JSONL and export transport | Telemetry-core |
+| Capture source usage and map provider/Pi semantics | Producer adapters |
+| Reusable usage schemas, normalization functions and mapping versions | Shared domain utilities outside core |
+| Enforce benchmark usage completeness and eligibility | Benchmark runner using domain validation |
+| Recompute costs, derive aggregates and build analytical tables | Analysis using versioned pricing and mappings |
+
+Source evidence, normalized usage, and derived costs remain separate. Keep exact Pi-reported usage under the producer's documented source field (`pi_usage`, or currently `usage_reported` in incremental compaction). Do not rename or replace existing source fields merely to fit a normalized schema. Preserve reported numbers and field presence, subject to redaction; unavailable source objects are `null`. This is Pi evidence, not an assertion that raw provider responses were captured.
+
+The following illustrates a target domain payload, not a core-required schema or a claim that every producer already emits mapping versions:
 
 ```json
 {
   "provider_usage_raw": null,
+  "pi_usage": {
+    "input": 1200,
+    "output": 300,
+    "cacheRead": 8000,
+    "cacheWrite": 100,
+    "totalTokens": 9600
+  },
   "usage_source": "pi_normalized",
+  "usage_mapping_version": "pi-usage/v1",
   "usage_normalized": {
     "input_tokens": 1200,
     "output_tokens": 300,
     "cache_read_tokens": 8000,
-    "cache_write_tokens": null,
-    "reasoning_tokens": 100,
+    "cache_write_tokens": 100,
+    "reasoning_tokens": null,
     "total_tokens": 9600
-  },
-  "cost_derived": {
-    "pricing_id": "PRICE-provider-model-2026-09",
-    "currency": "USD",
-    "input": 0.0036,
-    "output": 0.0045,
-    "cache_read": 0.0024,
-    "cache_write": null,
-    "total": 0.0105
   }
 }
 ```
 
-Pi's public extension API exposes the normalized completed message and usage, not the raw provider response body. `provider_usage_raw` is therefore `null` unless a separately authorized provider gateway or transport captures it. The project pins the Pi version and verifies the selected provider adapter with fixture-based and live calibration contract tests.
+The completed Pi message supplies Pi-normalized usage; it must not be relabeled as a raw provider response. `provider_usage_raw` remains `null` unless the producer actually captures provider-native usage through an available public hook or an explicitly configured transport. The project pins the Pi version and verifies the selected adapter with fixture-based and live calibration contract tests. Provenance identifies the source, Pi/provider/model versions, and the domain mapping version when normalization is performed.
 
-Normalized input buckets are non-overlapping. `reasoning_tokens` is a subset of `output_tokens` and must not be added to output or billed twice. Missing usage is `null`, not zero. Authoritative experiment costs are recomputed from a versioned pricing configuration while provider- or Pi-reported costs are retained separately.
+Normalized input buckets are non-overlapping. `reasoning_tokens` is a subset of `output_tokens` and must not be added to output or billed twice. Missing normalized usage is `null`, not zero; exact source usage retains its original field presence. When a mapping is unavailable or unverified, preserve source evidence and mark normalized data unavailable rather than guessing. Analysis computes authoritative `cost_derived` records with a pricing ID and currency while retaining provider- or Pi-reported costs separately. Later mapping corrections produce new, versioned analytical projections without mutating canonical JSONL.
 
 ### Provider telemetry contract
 
@@ -254,7 +271,7 @@ cache_miss_tokens    = input_tokens + cache_write_tokens
 
 For this study, `cache_miss_tokens` means prompt tokens not served from the provider cache. It does not claim that every such token participated in a provider-internal cache lookup. Cache request counts are derived separately using `cache_read_tokens > 0`.
 
-For every successful completed request, required usage fields must pass telemetry validation. If the provider omits a required field or the adapter contract fails, the run is marked `telemetry_status: incomplete` and is invalid for token and cost comparisons. Failed requests may have unavailable usage when the provider returns no usage; these are stored as `null` with `usage_status: unavailable`, never as zero.
+For every successful completed request, required usage fields must pass producer/domain validation, and the benchmark runner enforces the eligibility gate. If the provider omits a required field or the adapter contract fails, the runner marks the run `telemetry_status: incomplete` and invalid for token and cost comparisons. Core still records structurally valid evidence; its acceptance does not certify domain completeness. Failed requests may have unavailable usage when the provider returns no usage; these are stored as `null` with `usage_status: unavailable`, never as zero.
 
 `cost_per_successful_task` is a grouped statistic, not a per-run metric:
 
@@ -312,13 +329,13 @@ Pi context usage is recorded as an estimate. Provider-reported completed-call us
 
 ## OpenTelemetry projection
 
-`telemetry-core` exports OTLP/HTTP traces to a configured destination; it does not expose an OTLP receiver. Model calls become generation spans, while tools, compactions, retrievals, evaluations, and agent activity become nested spans or span events. Langfuse derives token, cost, latency, and quality views from these observations.
+The planned `telemetry-core` exporter sends OTLP/HTTP traces to a configured destination; it does not expose an OTLP receiver. Optional domain projection modules map model calls to generation spans and tools, compactions, retrievals, evaluations, and agent activity to nested spans or events. These modules consume producer-normalized fields; they do not move provider normalization into core. Unknown plugin events retain a generic export path. Langfuse derives token, cost, latency, and quality views from supported observations.
 
 OTEL is a projection of canonical events, not an independent instrumentation path. The same event-to-span mapper supports live export and offline replay. JSONL recording is completed or accepted before an event is queued for OTEL. Export queues are bounded, exporter health is recorded locally, and exporter failure is fail-open.
 
 ## Parquet datasets
 
-The versioned normalizer produces:
+The analysis-owned, versioned JSONL-to-table converter produces:
 
 ```text
 runs.parquet
@@ -331,6 +348,8 @@ evaluations.parquet
 ```
 
 Each table contains `run_id`, schema version, relevant subordinate identifiers, and nullable provider fields. DuckDB, Polars, or equivalent tools perform cross-run aggregation, confidence intervals, statistical tests, cost-quality comparisons, and publication plots.
+
+This analytical conversion is distinct from producer-side usage normalization. It may reuse shared, versioned domain mappings to derive or correct usage from preserved source evidence, recording the mapping provenance and leaving JSONL unchanged.
 
 ## Run manifest and artifacts
 

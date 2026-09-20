@@ -7,6 +7,8 @@ The initial comparison is raw history vs. mutable rolling summary vs. immutable 
 
 Read [AGENTS.md](AGENTS.md) before adding the runner, plugin, benchmarks, or analysis pipeline. Project reference notes in `sources/` are read-only.
 
+Telemetry-core accepts arbitrary plugin events and metrics and owns structural validation, redaction, ordering, and persistence. Producer adapters own Pi/provider usage interpretation, preserving source usage alongside any versioned normalized view. Shared domain utilities keep those mappings consistent; analysis owns authoritative cost calculations. See [ARC.md](ARC.md) for ownership and [the telemetry interface](pi-plugins/telemetry-core/INTERFACE.md) for integration.
+
 ## Development checks
 
 Use Bun 1.4.2. From the repository root:

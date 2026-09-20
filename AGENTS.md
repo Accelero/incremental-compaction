@@ -20,6 +20,7 @@ This repository develops extensions and benchmarks for vanilla Pi. Keep changes 
 
 - Keep `telemetry-core`, `pi-telemetry`, and `incremental-compaction` independently installable under `pi-plugins/`.
 - Send producer events through the shared Pi event channel defined in `ARC.md`; only `telemetry-core` writes telemetry sinks.
+- Keep telemetry-core domain-agnostic. Producer adapters/shared domain utilities own usage normalization and preserve exact source usage; analysis owns authoritative cost calculations. Core validates generic structure, not model/provider semantics.
 - Keep strategies, models, prompts, thresholds, context budgets, and retrieval policies explicit in configuration.
 - Keep capsules immutable and append-only, with stable IDs and source-turn references.
 - Preserve raw evidence externally where practical; compacted context must not silently become the only record.
