@@ -7,8 +7,15 @@
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "test": "bun test ./pi-plugins ./shared",
-    "check": "bun run lint && bun run typecheck && bun run test"
+    "test": "bun test ./pi-plugins ./shared ./runner",
+    "check": "bun run lint && bun run typecheck && bun run test",
+    "experiments:init": "bun runner/src/setup.ts",
+    "experiments:run": "bun runner/src/suite.ts",
+    "experiments:smoke:local": "bun runner/src/suite.ts configs/experiments/smoke.json --local",
+    "experiments:verify": "bun runner/src/verify-langfuse.ts",
+    "experiments:auth": "bun runner/src/auth.ts",
+    "experiments:smoke": "bun runner/src/smoke-docker.ts",
+    "experiments:replay": "bun runner/src/replay.ts"
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "0.86.1",

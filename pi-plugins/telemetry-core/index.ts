@@ -1,4 +1,8 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import type { JsonObject } from "./src/protocol.ts";
+import type { OtelOptions } from "./src/otel.ts";
 import { randomUUID } from "node:crypto";
 import { resolve, join } from "node:path";
 import { TelemetryCore } from "./src/core.ts";
@@ -56,11 +60,19 @@ export default function telemetryCore(pi: ExtensionAPI) {
       outputPath = join(resolve(ctx.cwd, root), pathId(sessionId), pathId(runId), `events.${recordingId}.jsonl`);
       const endpoint = pi.getFlag("telemetry-otel-endpoint") ?? process.env.PI_TELEMETRY_OTEL_ENDPOINT;
       if (typeof endpoint === "string" && endpoint) {
-        try { exporter = new OtelExporter({ endpoint, onError: report }); }
+        try {
+          const headers: unknown = process.env.PI_TELEMETRY_OTEL_HEADERS ? JSON.parse(process.env.PI_TELEMETRY_OTEL_HEADERS) as unknown : {};
+          if (!headers || typeof headers !== "object" || Array.isArray(headers) || Object.values(headers).some(v => typeof v !== "string")) throw new Error("invalid_otel_headers");
+          const modulePath = process.env.PI_TELEMETRY_OTEL_PROJECTION;
+          const projection = modulePath ? await import(pathToFileURL(resolve(modulePath)).href) as { projectEvent: OtelOptions["project"] } : undefined;
+          if (projection && typeof projection.projectEvent !== "function") throw new Error("invalid_projection");
+          exporter = new OtelExporter({ endpoint, headers: headers as Record<string, string>, project: projection?.projectEvent, onError: report });
+        }
         catch { report("otel_initialization_failed"); }
       }
       core = new TelemetryCore({
         sessionId, runId, recordingId,
+        metadata: process.env.PI_TELEMETRY_METADATA_FILE ? JSON.parse(readFileSync(process.env.PI_TELEMETRY_METADATA_FILE, "utf8")) as JsonObject : undefined,
         afterWrite: event => exporter?.enqueue(event),
         sink: new JsonlSink(outputPath, pi.getFlag("telemetry-fsync") === true),
         redaction: {

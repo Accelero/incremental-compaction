@@ -485,3 +485,20 @@ flush control channel to capture late shutdown events. Auxiliary reasoning is
 configurable and usage uses the shared mapper. This is integration evidence, not
 completion of the remaining manifest, container, Langfuse, domain-span, pricing,
 provider qualification or benchmark eligibility milestones.
+
+### Compose/runner implementation slice (2026-09-21)
+
+M5/M6/M7 now have a Compose setup with digest-pinned infrastructure and Pi base
+images, headless Langfuse initialization, a serial suite controller, a fresh
+container/workspace per task, redacted artifacts, timeout/failure manifests,
+Langfuse experiment projections, authenticated replay and an API verification
+command. Local keyless tests exercise the real Pi CLI, multiple conditions,
+workspace isolation, compaction, OTLP experiment attributes and failure handling.
+
+`bun run experiments:smoke` builds and exercises the actual containers and checks
+Langfuse experiment-item links. The full keyless Docker smoke passed on 2026-09-21
+after explicitly binding Langfuse web to `0.0.0.0`: four fresh task containers,
+two experiments, expected capsules and API-verified traces. Evidence is in
+`artifacts/experiments/batch-ac9628d6-81e8-4d2b-af2e-d5d41cea8729/`.
+This qualifies the container smoke path; scoring, benchmark selection, pricing,
+live-provider container calibration and remaining milestone checks stay open.

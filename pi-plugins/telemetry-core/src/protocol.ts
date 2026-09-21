@@ -23,6 +23,8 @@ export interface TelemetryEvent {
   metrics?: Metric[];
 }
 export interface CanonicalEvent extends TelemetryEvent {
+  /** Redacted run metadata supplied by the control plane, never inferred by core. */
+  run_metadata?: JsonObject;
   event_id: string;
   run_id: string;
   recording_id: string;

@@ -137,3 +137,13 @@ test("abrupt process termination preserves completed JSONL lines", () => {
   expect(child.signalCode).toBe("SIGKILL");
   expect(readEvents(path).map(event => event.sequence)).toEqual([1, 2]);
 });
+
+test('run metadata is snapshotted and redacted without allowing producers to forge it', () => {
+  const metadata = { experiment_id: 'experiment', secret: 'private' };
+  const sink = new MemorySink();
+  const core = new TelemetryCore({ sessionId: 's', runId: 'r', recordingId: 'c', sink, metadata });
+  metadata.experiment_id = 'mutated';
+  expect(core.record({ schema_version: '1.0.0', source: 'plugin', event_type: 'custom' })).toBe(true);
+  expect(sink.events[0].run_metadata).toEqual({ experiment_id: 'experiment', secret: '[REDACTED]' });
+  expect(core.record({ schema_version: '1.0.0', source: 'plugin', event_type: 'custom', run_metadata: { experiment_id: 'forged' } })).toBe(false);
+});

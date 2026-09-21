@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { SCHEMA_VERSION, type CanonicalEvent, type JsonValue } from "./protocol.ts";
+import { SCHEMA_VERSION, type CanonicalEvent, type JsonValue, type JsonObject } from "./protocol.ts";
 import { redact, type RedactionOptions } from "./redaction.ts";
 import type { TelemetrySink } from "./sinks.ts";
 import { validateEvent } from "./validation.ts";
@@ -10,6 +10,7 @@ export interface CoreOptions {
   recordingId: string;
   sink: TelemetrySink;
   afterWrite?: (event: CanonicalEvent) => void;
+  metadata?: JsonObject;
   redaction?: RedactionOptions;
   maxEventBytes?: number;
   onError?: (code: string) => void;
@@ -19,7 +20,13 @@ export class TelemetryCore {
   private failed = false;
   private started = process.hrtime.bigint();
   readonly health = { accepted: 0, rejected: 0, writeFailures: 0, flushFailures: 0 };
-  constructor(private readonly options: CoreOptions) {}
+  private readonly metadata?: JsonObject;
+  constructor(private readonly options: CoreOptions) {
+    if (options.metadata) {
+      validateEvent({ schema_version: SCHEMA_VERSION, source: "core", event_type: "metadata", payload: options.metadata });
+      this.metadata = redact(JSON.parse(JSON.stringify(options.metadata)) as JsonValue, options.redaction) as JsonObject;
+    }
+  }
 
   private report(code: string) {
     try { this.options.onError?.(code); } catch { /* diagnostics are also fail-open */ }
@@ -36,6 +43,7 @@ export class TelemetryCore {
       const clean = redact(JSON.parse(JSON.stringify(input)) as JsonValue, this.options.redaction);
       event = {
         ...(clean as unknown as typeof input), schema_version: SCHEMA_VERSION,
+        ...(this.metadata ? { run_metadata: this.metadata } : {}),
         event_id: `evt_${randomUUID()}`, run_id: this.options.runId,
         recording_id: this.options.recordingId, session_id: this.options.sessionId,
         sequence: this.sequence + 1, wall_time: new Date().toISOString(),

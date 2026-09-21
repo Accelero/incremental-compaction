@@ -119,3 +119,15 @@ cannot flush events that have not yet been emitted. The optional control channel
 `experiment:telemetry:flush:v1` carries a `waitUntil(Promise)` callback, not a
 canonical event. With no core, it resolves without doing I/O. Pi telemetry uses it
 for its final `session.ended` event. Abrupt process termination still requires replay.
+
+### Experiment metadata and domain projection
+
+`PI_TELEMETRY_METADATA_FILE` points to a generic JSON object attached, after
+validation/redaction, as canonical `run_metadata`. It is core-owned and snapshotted
+at recording initialization. Producers cannot supply this envelope field.
+`PI_TELEMETRY_OTEL_HEADERS` is a JSON object of transport headers, held only in memory.
+`PI_TELEMETRY_OTEL_PROJECTION` is an explicit trusted module path exporting
+`projectEvent(CanonicalEvent): OtelSpan`. Its implementation remains outside core;
+without it the generic projection is unchanged. Initialization/export errors remain
+fail-open. The container runner uses these options for Langfuse experiment grouping
+and the Pi-domain generation/tool projection described in docker/README.md.

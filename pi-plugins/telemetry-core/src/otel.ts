@@ -1,19 +1,26 @@
 import { createHash } from "node:crypto";
 import type { CanonicalEvent } from "./protocol.ts";
 
-const id = (text: string, length: number) => createHash("sha256").update(text).digest("hex").slice(0, length);
+export const otelId = (text: string, length: number) => createHash("sha256").update(text).digest("hex").slice(0, length);
 /** Generic lossless event projection; no provider semantics or raw usage interpretation. */
 export function projectEvent(event: CanonicalEvent) {
   const time = (BigInt(Date.parse(event.wall_time)) * 1_000_000n).toString();
   return {
-    traceId: id(event.run_id, 32), spanId: id(event.event_id, 16), name: event.event_type,
+    traceId: otelId(event.run_id, 32), spanId: otelId(event.event_id, 16), name: event.event_type,
     kind: 1, startTimeUnixNano: time, endTimeUnixNano: time,
     attributes: Object.entries({ "telemetry.event_id": event.event_id, "telemetry.run_id": event.run_id,
       "telemetry.source": event.source, "telemetry.canonical_json": JSON.stringify(event) })
       .map(([key, stringValue]) => ({ key, value: { stringValue } })),
   };
 }
+export interface OtelSpan {
+  traceId: string; spanId: string; parentSpanId?: string; name: string; kind: number;
+  startTimeUnixNano: string; endTimeUnixNano: string;
+  attributes: { key: string; value: { stringValue: string } }[];
+  status?: { code: number; message?: string };
+}
 export interface OtelOptions {
+  project?: (event: CanonicalEvent) => OtelSpan;
   endpoint: string;
   headers?: Record<string, string>;
   maxQueue?: number;
@@ -46,7 +53,7 @@ export class OtelExporter {
           redirect: "error", signal: AbortSignal.timeout(this.options.timeoutMs ?? 2000),
           body: JSON.stringify({ resourceSpans: [{ resource: { attributes: [
             { key: "service.name", value: { stringValue: "pi-telemetry" } },
-          ] }, scopeSpans: [{ scope: { name: "telemetry-core", version: "1.0.0" }, spans: batch.map(projectEvent) }] }] }),
+          ] }, scopeSpans: [{ scope: { name: "telemetry-core", version: "1.0.0" }, spans: batch.map(this.options.project ?? projectEvent) }] }] }),
         });
         if (!response.ok) throw new Error("otel_http_error");
         const result: unknown = await response.json();

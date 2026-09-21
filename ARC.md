@@ -469,3 +469,26 @@ Absence or failure of telemetry remains fail-open.
 The initial OTLP/HTTP JSON projection emits a generic span per canonical event and
 preserves its redacted JSON. Hierarchical domain spans and Langfuse-specific usage
 attributes remain subsequent projection work; this slice does not complete M6.
+
+## Container experiment execution (2026-09-21)
+
+The repository runner owns Docker on the host and executes one disposable Pi
+container per task. It creates a fresh writable source snapshot per condition and
+replicate; source repositories are never mounted writable. Langfuse web/worker,
+PostgreSQL, ClickHouse, Redis and MinIO persist on Compose-managed volumes. Task
+containers have no Docker socket and do not share the database network.
+
+Each invocation creates a batch; each condition/replicate is one experiment; each
+task is one trace and one local dataset item. Scores/evaluation remain unset.
+Generic, redacted `run_metadata` is an additive core-owned canonical envelope field;
+producers cannot override it. The runner's control-plane producer uses the same
+versioned event channel and TelemetryCore writer in a separate recording. An
+external Pi/Langfuse projection consumes canonical events and normalized usage to
+construct root/generation/tool observations and propagate experiment context. Core
+only loads the explicitly configured projection and handles generic transport.
+
+Task outcomes, source/configuration hashes, image identity and runtime versions are
+recorded in terminal manifests. Default native Pi event/session artifacts are
+redacted; credentials stay in a separate local mount and never enter images or run
+artifacts. Containerized qualification remains pending until the Docker smoke and
+Langfuse API verification run on a Docker host. See docker/README.md for operation.

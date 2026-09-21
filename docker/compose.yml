@@ -1,0 +1,175 @@
+name: pi-experiments
+
+x-langfuse-environment: &langfuse-environment
+  DATABASE_URL: postgresql://langfuse:${POSTGRES_PASSWORD:?Run bun run experiments:init}@postgres:5432/langfuse
+  NEXTAUTH_URL: ${LANGFUSE_URL:-http://localhost:3000}
+  SALT: ${LANGFUSE_SALT:?Run bun run experiments:init}
+  ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?Run bun run experiments:init}
+  TELEMETRY_ENABLED: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_USER: langfuse
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Run bun run experiments:init}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_AUTH: ${REDIS_PASSWORD:?Run bun run experiments:init}
+  REDIS_TLS_ENABLED: "false"
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_PASSWORD:?Run bun run experiments:init}
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_PASSWORD:?Run bun run experiments:init}
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://minio:9000
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+  LANGFUSE_S3_BATCH_EXPORT_ENABLED: "false"
+
+x-langfuse-depends: &langfuse-depends
+  postgres: {condition: service_healthy}
+  clickhouse: {condition: service_healthy}
+  redis: {condition: service_healthy}
+  minio: {condition: service_healthy}
+
+services:
+  langfuse-web:
+    image: docker.langfuse.com/langfuse/langfuse:4@sha256:df29833a70814cccd6fd544dbd0462900c9287b375d3fa722f562f8355645410
+    restart: unless-stopped
+    depends_on: *langfuse-depends
+    ports: ["127.0.0.1:${LANGFUSE_PORT:-3000}:3000"]
+    networks: [backend, agents]
+    environment:
+      <<: *langfuse-environment
+      HOSTNAME: 0.0.0.0
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?Run bun run experiments:init}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://localhost:${MINIO_PORT:-9090}
+      LANGFUSE_S3_MEDIA_UPLOAD_INTERNAL_ENDPOINT: http://minio:9000
+      LANGFUSE_INIT_ORG_ID: pi-experiments
+      LANGFUSE_INIT_ORG_NAME: Pi Experiments
+      LANGFUSE_INIT_PROJECT_ID: pi-compaction
+      LANGFUSE_INIT_PROJECT_NAME: Incremental Compaction
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?Run bun run experiments:init}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?Run bun run experiments:init}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_ADMIN_EMAIL:-admin@localhost.test}
+      LANGFUSE_INIT_USER_NAME: Local Administrator
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_ADMIN_PASSWORD:?Run bun run experiments:init}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/public/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  langfuse-worker:
+    image: docker.langfuse.com/langfuse/langfuse-worker:4@sha256:4f31ad2ea680496ae5c02365686d5a6bceb8427cc57400b692323e871af42ed4
+    restart: unless-stopped
+    depends_on: *langfuse-depends
+    networks: [backend]
+    environment: *langfuse-environment
+
+  postgres:
+    image: library/postgres:17.9-bookworm@sha256:47f917f7409eacd22fc5dfb1dee634e1b55cf0c01d1a7eb701be2227a03e0641
+    restart: unless-stopped
+    networks: [backend]
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_DB: langfuse
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run bun run experiments:init}
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse -d langfuse"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.12.8.9@sha256:5b1c0d22fe62a62b9192062fdb21b528ce29eed8ae75281642f0b5abd7eac8c8
+    restart: unless-stopped
+    user: "101:101"
+    networks: [backend]
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Run bun run experiments:init}
+    volumes: [clickhouse-data:/var/lib/clickhouse, clickhouse-logs:/var/log/clickhouse-server]
+    ulimits:
+      nofile: {soft: 262144, hard: 262144}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8123/ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: library/redis:7.4.8-bookworm@sha256:3e0669e42d4fe421c9dea0ba5fbc04d336b80b4f32a6c7d25bee3a1d089288a1
+    restart: unless-stopped
+    networks: [backend]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Run bun run experiments:init}
+    command: [redis-server, --requirepass, "${REDIS_PASSWORD}", --maxmemory-policy, noeviction, --appendonly, "yes"]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest@sha256:a3c850913c8b3713abeca590afb93744f5bbcd34a60850648d9a553801d1faad
+    restart: unless-stopped
+    networks: [backend]
+    entrypoint: sh
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" /data'
+    environment:
+      MINIO_ROOT_USER: langfuse
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:?Run bun run experiments:init}
+    volumes: [minio-data:/data]
+    ports: ["127.0.0.1:${MINIO_PORT:-9090}:9000"]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  pi-agent:
+    profiles: [tasks]
+    image: ${PI_IMAGE:-incremental-compaction/pi:0.86.1}
+    build:
+      context: ..
+      dockerfile: docker/pi/Dockerfile
+      args:
+        SOURCE_REVISION: ${SOURCE_REVISION:-unknown}
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [agents]
+    env_file: [.secrets/pi.env, .secrets/provider.env]
+    environment:
+      PI_CREDENTIAL_DIR: /credentials
+      PI_TELEMETRY_OTEL_ENDPOINT: http://langfuse-web:3000/api/public/otel/v1/traces
+    volumes:
+      - ./.secrets/pi:/credentials
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    mem_limit: 2g
+    cpus: 2
+    pids_limit: 256
+    stop_grace_period: 20s
+    depends_on:
+      langfuse-web: {condition: service_healthy}
+
+networks:
+  backend: {internal: true}
+  agents: {}
+volumes:
+  postgres-data: {}
+  clickhouse-data: {}
+  clickhouse-logs: {}
+  redis-data: {}
+  minio-data: {}

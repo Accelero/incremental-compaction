@@ -2,3 +2,5 @@ node_modules/
 artifacts/
 .eslintcache
 coverage/
+docker/.env
+docker/.secrets/

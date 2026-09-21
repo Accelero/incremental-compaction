@@ -13,7 +13,8 @@
   },
   "include": [
     "pi-plugins/**/*.ts",
-    "shared/**/*.ts"
+    "shared/**/*.ts",
+    "runner/**/*.ts"
   ],
   "exclude": [
     "**/node_modules",

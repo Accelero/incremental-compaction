@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "id": "luna-smoke-v1",
+  "repetitions": 1,
+  "tasks": [
+    {
+      "id": "write-file",
+      "repo": "../../runner/fixtures/repo",
+      "prompts": [
+        "Create result.txt containing ORBIT blue and reply OK."
+      ]
+    },
+    {
+      "id": "compact-notes",
+      "repo": "../../runner/fixtures/repo",
+      "prompts": [
+        "Track project ORBIT.",
+        "Project ORBIT is blue. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. ",
+        "Project ORBIT remains blue. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. ",
+        "Recall the project code and color."
+      ]
+    }
+  ],
+  "conditions": [
+    {
+      "id": "raw",
+      "provider": "openai-codex",
+      "model": "gpt-5.6-luna",
+      "reasoning": "off",
+      "tools": [
+        "read",
+        "write"
+      ],
+      "timeoutSeconds": 120,
+      "compaction": {
+        "enabled": false,
+        "thresholdTokens": 80,
+        "telemetry": true,
+        "failurePolicy": "retain",
+        "pipeline": [
+          {
+            "type": "llm",
+            "provider": "openai-codex",
+            "model": "gpt-5.6-luna",
+            "reasoning": "off",
+            "systemPrompt": "Summarize the synthetic notes briefly.",
+            "maxOutputTokens": 64,
+            "timeoutMs": 30000
+          }
+        ]
+      }
+    },
+    {
+      "id": "incremental",
+      "provider": "openai-codex",
+      "model": "gpt-5.6-luna",
+      "reasoning": "off",
+      "tools": [
+        "read",
+        "write"
+      ],
+      "timeoutSeconds": 120,
+      "compaction": {
+        "enabled": true,
+        "thresholdTokens": 80,
+        "telemetry": true,
+        "failurePolicy": "retain",
+        "pipeline": [
+          {
+            "type": "llm",
+            "provider": "openai-codex",
+            "model": "gpt-5.6-luna",
+            "reasoning": "off",
+            "systemPrompt": "Summarize the synthetic notes briefly.",
+            "maxOutputTokens": 64,
+            "timeoutMs": 30000
+          }
+        ]
+      }
+    }
+  ]
+}

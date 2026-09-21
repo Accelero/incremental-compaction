@@ -23,3 +23,11 @@ bun run check
 ESLint uses the recommended type-aware TypeScript rules for production code and tests, with additional checks for non-null assertions, type imports, exhaustive switches, and strict equality. It catches unhandled promises and unsafe `any` usage; warnings and unused suppression comments fail the check. The root configuration excludes read-only `sources/`, dependencies, and generated outputs. Add new TypeScript source directories to the root `tsconfig.json` (or give them their own project configuration) so typed linting can analyze them.
 
 The root lockfile pins the repository development tools. The telemetry extension retains its own package and lockfile for standalone development; root checks cover both extensions without requiring separate plugin installs.
+
+## Container experiments
+
+See [docker/README.md](docker/README.md) for the disposable Pi task runner and
+persistent Langfuse stack. `bun run experiments:smoke` builds the image, runs a free
+fixture suite in fresh containers, and verifies its Langfuse experiment traces.
+Suite JSON files select tasks, prompts, models, reasoning, compaction settings and
+repetitions. Completion scoring remains unset until a benchmark is chosen.

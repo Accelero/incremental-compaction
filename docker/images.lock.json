@@ -1,0 +1,13 @@
+{
+  "resolved_at": "2026-09-21",
+  "images": {
+    "docker.langfuse.com/langfuse/langfuse:4": "sha256:df29833a70814cccd6fd544dbd0462900c9287b375d3fa722f562f8355645410",
+    "docker.langfuse.com/langfuse/langfuse-worker:4": "sha256:4f31ad2ea680496ae5c02365686d5a6bceb8427cc57400b692323e871af42ed4",
+    "library/postgres:17.9-bookworm": "sha256:47f917f7409eacd22fc5dfb1dee634e1b55cf0c01d1a7eb701be2227a03e0641",
+    "library/redis:7.4.8-bookworm": "sha256:3e0669e42d4fe421c9dea0ba5fbc04d336b80b4f32a6c7d25bee3a1d089288a1",
+    "clickhouse/clickhouse-server:25.12.8.9": "sha256:5b1c0d22fe62a62b9192062fdb21b528ce29eed8ae75281642f0b5abd7eac8c8",
+    "cgr.dev/chainguard/minio:latest": "sha256:a3c850913c8b3713abeca590afb93744f5bbcd34a60850648d9a553801d1faad",
+    "oven/bun:1.4.2": "sha256:9114c058aeae42162ee16dd5084b95fe9473970bb6bcb5b232ab1630f0546895",
+    "library/node:26.9.0-bookworm-slim": "sha256:582460f614631b59b824ac6020533b9bf339c7fdf3a6d7db31abb6b4065f0212"
+  }
+}

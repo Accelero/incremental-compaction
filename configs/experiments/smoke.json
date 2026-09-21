@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "id": "pi-smoke-v1",
+  "repetitions": 1,
+  "tasks": [
+    {
+      "id": "write-file",
+      "repo": "../../runner/fixtures/repo",
+      "prompts": [
+        "[fixture:write] Create result.txt containing ORBIT blue."
+      ]
+    },
+    {
+      "id": "compact-notes",
+      "repo": "../../runner/fixtures/repo",
+      "prompts": [
+        "Track project ORBIT.",
+        "Project ORBIT is blue. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. ",
+        "Project ORBIT remains blue. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. ",
+        "Recall the project code and color."
+      ]
+    }
+  ],
+  "conditions": [
+    {
+      "id": "raw",
+      "provider": "experiment-fixture",
+      "model": "fixture",
+      "reasoning": "off",
+      "fixture": true,
+      "tools": [
+        "read",
+        "write"
+      ],
+      "timeoutSeconds": 60,
+      "compaction": {
+        "enabled": false,
+        "thresholdTokens": 80,
+        "telemetry": true,
+        "failurePolicy": "retain",
+        "pipeline": [
+          {
+            "type": "llm",
+            "provider": "experiment-fixture",
+            "model": "fixture",
+            "reasoning": "off",
+            "systemPrompt": "Summarize the synthetic notes briefly.",
+            "maxOutputTokens": 64,
+            "timeoutMs": 10000
+          }
+        ]
+      }
+    },
+    {
+      "id": "incremental",
+      "provider": "experiment-fixture",
+      "model": "fixture",
+      "reasoning": "off",
+      "fixture": true,
+      "tools": [
+        "read",
+        "write"
+      ],
+      "timeoutSeconds": 60,
+      "compaction": {
+        "enabled": true,
+        "thresholdTokens": 80,
+        "telemetry": true,
+        "failurePolicy": "retain",
+        "pipeline": [
+          {
+            "type": "llm",
+            "provider": "experiment-fixture",
+            "model": "fixture",
+            "reasoning": "off",
+            "systemPrompt": "Summarize the synthetic notes briefly.",
+            "maxOutputTokens": 64,
+            "timeoutMs": 10000
+          }
+        ]
+      }
+    }
+  ]
+}
