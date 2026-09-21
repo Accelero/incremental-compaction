@@ -470,3 +470,18 @@ Do not add Pi lifecycle mapping, incremental compaction, OTEL dependencies, Lang
 - Direct OTLP export versus an OpenTelemetry Collector: resolved during M6; producers remain unaffected.
 - Local filesystem versus S3/MinIO for experiment artifacts: local first, replaceable through manifest URIs.
 - MLflow and Grafana: deferred according to DES-OBS-001.
+
+### Integration slice status (2026-09-21)
+
+All three extensions have now been exercised together through installed Pi with
+Luna at reasoning `off`, plus deterministic keyless regression tests. The live
+matrix covers threshold/disabled configurations, multiple capsules, sequential LLM
+blocks, auxiliary retain fallback, OTEL outage and disabled telemetry. Additional
+runs exercise recall after compaction and successful/failed tools. See
+`scripts/integration-luna.mjs` and `reports/luna-integration-2026-09-21.md`.
+
+Core now has a bounded generic OTLP/HTTP JSON exporter, replay CLI and an optional
+flush control channel to capture late shutdown events. Auxiliary reasoning is
+configurable and usage uses the shared mapper. This is integration evidence, not
+completion of the remaining manifest, container, Langfuse, domain-span, pricing,
+provider qualification or benchmark eligibility milestones.

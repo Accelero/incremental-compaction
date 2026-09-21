@@ -1,15 +1,16 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager, type ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import fixture, { model, report } from "./fixtures/provider.ts";
 import telemetryCore from "../../telemetry-core/index.ts";
 import { readEvents } from "../../telemetry-core/tests/read-events.ts";
+import incrementalCompaction from "../../incremental-compaction/index.ts";
 import piTelemetry from "../index.ts";
 import { TELEMETRY_CHANNEL, type TelemetryEvent } from "@incremental-compaction/telemetry-core/protocol";
 
-async function run(enabled: boolean, coreMode: "enabled" | "disabled" | "absent") {
+async function run(enabled: boolean, coreMode: "enabled" | "disabled" | "absent", incremental = false, endpoint?: string) {
   const dir = await mkdtemp(join(tmpdir(), "pi-telemetry-smoke-"));
   const events: TelemetryEvent[] = [];
   const raw: string[] = [];
@@ -21,7 +22,7 @@ async function run(enabled: boolean, coreMode: "enabled" | "disabled" | "absent"
   try {
     const loader = new DefaultResourceLoader({ cwd: dir, agentDir: dir, settingsManager: settings,
       noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true,
-      extensionFactories: [...(coreMode === "absent" ? [] : [telemetryCore]), fixture, observe, piTelemetry],
+      extensionFactories: [...(coreMode === "absent" ? [] : [telemetryCore]), fixture, observe, piTelemetry, ...(incremental ? [incrementalCompaction] : [])],
     });
     await loader.reload();
     const loaded = loader.getExtensions();
@@ -29,6 +30,13 @@ async function run(enabled: boolean, coreMode: "enabled" | "disabled" | "absent"
     loaded.runtime.flagValues.set("telemetry-run-id", "fixture-run");
     loaded.runtime.flagValues.set("telemetry-disabled", coreMode === "disabled");
     loaded.runtime.flagValues.set("pi-telemetry", enabled);
+    if (endpoint) loaded.runtime.flagValues.set("telemetry-otel-endpoint", endpoint);
+    if (incremental) {
+      const configPath = join(dir, "compaction.json");
+      await writeFile(configPath, JSON.stringify({ enabled: true, telemetry: true, thresholdTokens: 80, failurePolicy: "retain",
+        pipeline: [{ type: "llm", provider: model.provider, model: model.id, systemPrompt: "summary", reasoning: "off", maxOutputTokens: 50, timeoutMs: 1000 }] }));
+      loaded.runtime.flagValues.set("incremental-compaction-config", configPath);
+    }
     const runtime = await ModelRuntime.create({ authPath: join(dir, "auth.json"), modelsPath: null, modelsStorePath: join(dir, "models"), refreshOnCreate: false });
     const result = await createAgentSession({ cwd: dir, agentDir: dir, modelRuntime: runtime, model,
       resourceLoader: loader, settingsManager: settings, sessionManager: SessionManager.inMemory(dir), noTools: "all" });
@@ -37,6 +45,7 @@ async function run(enabled: boolean, coreMode: "enabled" | "disabled" | "absent"
     await session.bindExtensions({ mode: "json" });
     session.subscribe(event => { raw.push(event.type); });
     await session.prompt("fixture prompt", { expandPromptTemplates: false });
+    if (incremental) for (let i = 0; i < 3; i++) await session.prompt("synthetic padding ".repeat(100), { expandPromptTemplates: false });
     const messages = structuredClone(session.messages);
     await session.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
     const files = (await readdir(dir, { recursive: true })).filter(path => path.endsWith(".jsonl") && path.startsWith("telemetry/"));
@@ -79,4 +88,45 @@ test("real Pi and core JSONL: exact usage, lifecycle capture, unchanged disabled
   expect(enabled.events.filter(event => event.event_type === "turn.started")).toHaveLength(1);
   expect(JSON.stringify(enabled.events)).not.toContain("fixture prompt");
   expect(JSON.stringify(enabled.events)).not.toContain("fixture response");
+}, 30000);
+
+
+test("all three plugins: multiple capsules, exact auxiliary usage, and core-disabled parity", async () => {
+  const enabled = await run(true, "enabled", true);
+  const disabled = await run(true, "disabled", true);
+  const absent = await run(true, "absent", true);
+  expect(enabled.raw).toEqual(disabled.raw);
+  expect(enabled.raw).toEqual(absent.raw);
+  const contents = (messages: typeof enabled.messages) => messages.map(m => ({ role: m.role, content: "content" in m ? m.content : null }));
+  expect(contents(enabled.messages)).toEqual(contents(disabled.messages));
+  expect(contents(enabled.messages)).toEqual(contents(absent.messages));
+  expect(disabled.canonical).toEqual([]);
+  expect(absent.canonical).toEqual([]);
+  const capsules = enabled.canonical.filter(e => e.event_type === "incremental.capsule.created");
+  expect(capsules).toHaveLength(2);
+  expect(new Set(capsules.map(e => e.correlation?.capsule_id)).size).toBe(2);
+  const auxiliary = enabled.canonical.filter(e => e.event_type === "incremental.aux_call.completed");
+  expect(auxiliary).toHaveLength(2);
+  for (const event of auxiliary) expect(event.payload).toMatchObject({ role: "aux_incremental", usage_reported: report,
+    usage_status: "complete", usage_mapping_version: "pi-usage/v1", usage_normalized: { reasoning_tokens: 2, total_tokens: 34 } });
+  expect(enabled.canonical.filter(e => e.event_type === "model_call.completed")).toHaveLength(4);
+}, 30000);
+
+
+test("all three plugins flush every OTLP event including the final shutdown producer", async () => {
+  const exported: unknown[] = [];
+  const server = Bun.serve({ port: 0, fetch: async request => {
+    const body = await request.json() as { resourceSpans: { scopeSpans: { spans: { attributes: { key: string; value: { stringValue: string } }[] }[] }[] }[] };
+    for (const resource of body.resourceSpans) for (const scope of resource.scopeSpans) for (const span of scope.spans) {
+      const canonical = span.attributes.find(a => a.key === "telemetry.canonical_json");
+      if (!canonical) throw new Error("Missing canonical event");
+      exported.push(JSON.parse(canonical.value.stringValue) as unknown);
+    }
+    return Response.json({});
+  } });
+  try {
+    const result = await run(true, "enabled", true, `http://127.0.0.1:${server.port}/v1/traces`);
+    expect(exported).toEqual(result.canonical);
+    expect(result.canonical.at(-1)?.event_type).toBe("session.ended");
+  } finally { await server.stop(true); }
 }, 30000);

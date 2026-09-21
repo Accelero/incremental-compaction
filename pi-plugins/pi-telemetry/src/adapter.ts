@@ -1,6 +1,6 @@
 import { VERSION, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { jsonBytes, usagePayload } from "./measurements.ts";
-import { createTelemetryProducer, type JsonObject } from "@incremental-compaction/telemetry-core/protocol";
+import { flushTelemetry, createTelemetryProducer, type JsonObject } from "@incremental-compaction/telemetry-core/protocol";
 import type { Correlation, EventType } from "./protocol.ts";
 
 export interface TelemetryOptions {
@@ -60,10 +60,14 @@ export function registerTelemetry(pi: ExtensionAPI, options: TelemetryOptions = 
     // Counters are monotonic for this adapter instance, even across session replacement.
     emit("session.started", { reason: event.reason });
   }));
-  pi.on("session_shutdown", safe(event => {
-    emit("session.ended", { reason: event.reason });
-    correlation = undefined; call = undefined; compaction = undefined; tools.clear();
-  }));
+  pi.on("session_shutdown", async event => {
+    try {
+      if (!enabled()) return;
+      emit("session.ended", { reason: event.reason });
+      correlation = undefined; call = undefined; compaction = undefined; tools.clear();
+      await flushTelemetry(pi.events);
+    } catch { /* fail open */ }
+  });
   pi.on("agent_start", safe(() => {
     if (!correlation) return;
     correlation = { session_id: correlation.session_id, agent_id: id() };

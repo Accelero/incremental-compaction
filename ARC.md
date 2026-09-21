@@ -456,3 +456,16 @@ Grafana, Mimir, Loki, and Tempo are deferred until infrastructure-level monitori
 - [Pi JSON event stream](https://pi.dev/docs/latest/json)
 - [Pi compaction](https://pi.dev/docs/latest/compaction)
 - [Pi session format](https://pi.dev/docs/latest/session-format)
+
+## Integration implementation note (2026-09-21)
+
+An optional control channel, `experiment:telemetry:flush:v1`, supplements the
+canonical event channel. Producers await the protocol helper `flushTelemetry` after
+emitting terminal shutdown events. Core owns local flush and asynchronous export;
+producers do not access sinks. The request carries `waitUntil(Promise)` and is not
+itself a canonical event. This resolves Pi's core-before-producer shutdown ordering.
+Absence or failure of telemetry remains fail-open.
+
+The initial OTLP/HTTP JSON projection emits a generic span per canonical event and
+preserves its redacted JSON. Hierarchical domain spans and Langfuse-specific usage
+attributes remain subsequent projection work; this slice does not complete M6.

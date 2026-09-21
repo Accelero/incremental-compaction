@@ -3,7 +3,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import extension from "../index.ts";
 import { registerTelemetry } from "../src/adapter.ts";
 import { jsonBytes, usagePayload } from "../src/measurements.ts";
-import { TELEMETRY_CHANNEL, type TelemetryEvent } from "@incremental-compaction/telemetry-core/protocol";
+import { TELEMETRY_CHANNEL, TELEMETRY_FLUSH_CHANNEL, type TelemetryEvent } from "@incremental-compaction/telemetry-core/protocol";
 import { validateEvent } from "../../telemetry-core/src/validation.ts";
 import { TelemetryCore } from "../../telemetry-core/src/core.ts";
 import { MemorySink } from "../../telemetry-core/src/sinks.ts";
@@ -19,6 +19,7 @@ function harness(enabled = true, broken = false) {
   let time = 0, seq = 0;
   const pi = { on: (name: string, fn: (event: unknown, ctx: ExtensionContext) => unknown) => handlers.set(name, fn),
     events: { emit: (channel: string, event: TelemetryEvent) => {
+      if (channel === TELEMETRY_FLUSH_CHANNEL) return;
       expect(channel).toBe(TELEMETRY_CHANNEL); if (broken) throw new Error("unavailable"); validateEvent(event); events.push(event); core.record(event);
     } } };
   registerTelemetry(pi as unknown as ExtensionAPI, { enabled, now: () => time, id: () => `id-${++seq}` });
@@ -30,7 +31,12 @@ function harness(enabled = true, broken = false) {
     expect(core.health.rejected).toBe(0);
     expect(core.health.accepted).toBe(events.length);
   };
-  return { events, canonical: sink.events, fire, tick: (ms: number) => { time += ms; } };
+  const shutdown = async (event: object) => {
+    const handler = handlers.get("session_shutdown");
+    if (!handler) throw new Error("Missing shutdown handler");
+    expect(await handler(event, ctx)).toBeUndefined();
+  };
+  return { shutdown, events, canonical: sink.events, fire, tick: (ms: number) => { time += ms; } };
 }
 function start(h: ReturnType<typeof harness>) { h.fire("session_start", { reason: "startup" }); h.fire("agent_start"); h.fire("turn_start", { turnIndex: 0 }); }
 
@@ -90,19 +96,19 @@ test("compaction terminal outcomes correlate and extension usage is not traditio
   expect(h.events.at(-1)?.payload).toMatchObject({ aborted: true, pi_usage: null }); expect(JSON.stringify(h.events)).not.toContain("PRIVATE");
 });
 
-test("disabled and failing sinks do not mutate or return interception results", () => {
+test("disabled and failing sinks do not mutate or return interception results", async () => {
   for (const h of [harness(false), harness(true, true)]) {
     start(h); const messages = Object.freeze([Object.freeze({ role: "user", content: "PRIVATE" })]);
     h.fire("context", { messages }); h.fire("message_end", { message: Object.freeze(assistant()) });
     h.fire("tool_result", { toolCallId: "a", toolName: "bash", content: messages, isError: false });
     h.fire("session_before_compact", { preparation: { tokensBefore: 4 }, reason: "manual" });
-    h.fire("session_shutdown", { reason: "quit" }); expect(h.events).toEqual([]);
+    await h.shutdown( { reason: "quit" }); expect(h.events).toEqual([]);
   }
 });
 
-test("session replacement clears stale correlations", () => {
+test("session replacement clears stale correlations", async () => {
   const h = harness(); start(h); h.fire("tool_execution_start", { toolCallId: "a", toolName: "bash", args: {} });
-  h.fire("session_shutdown", { reason: "new" }); h.fire("session_start", { reason: "new" });
+  await h.shutdown( { reason: "new" }); h.fire("session_start", { reason: "new" });
   h.fire("tool_execution_end", { toolCallId: "a", toolName: "bash", result: {}, isError: false });
   expect(h.events.at(-1)?.correlation?.turn_id).toBeUndefined(); expect(h.events.at(-1)?.payload?.duration_ms).toBeNull();
 });
@@ -124,13 +130,13 @@ test("factory registers an explicit disable flag without emitting", () => {
 });
 
 
-test("core accepts model changes and complete agent lifecycle; missing usage survives recording", () => {
+test("core accepts model changes and complete agent lifecycle; missing usage survives recording", async () => {
   const h = harness(); start(h);
   h.fire("model_select", { model: { provider: "fixture", id: "next" }, source: "set" });
   h.fire("message_end", { message: assistant("error", { input: 0, output: 4 }) });
   h.fire("turn_end", { turnIndex: 0, toolResults: [] });
   h.fire("agent_end", { messages: [] }); h.fire("agent_settled");
-  h.fire("session_shutdown", { reason: "quit" });
+  await h.shutdown( { reason: "quit" });
   expect(h.canonical.map(e => e.event_type)).toEqual(h.events.map(e => e.event_type));
   const call = h.canonical.find(e => e.event_type === "model_call.completed");
   expect(call?.payload?.pi_usage).toEqual({ input: 0, output: 4 });

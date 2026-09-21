@@ -251,3 +251,14 @@ There is no strict benchmark-required mode, terminal manifest, automatic compres
 - Avoid private payloads and keep event size bounded.
 - Confirm emitted JSONL and health counters in a test; dispatch success alone is insufficient.
 - Run `bun run check` from the repository root. Existing examples of contract testing are in [tests/pi-contract.test.ts](./tests/pi-contract.test.ts) and [tests/extension.test.ts](./tests/extension.test.ts).
+
+### Optional flush control (2026-09-21)
+
+The protocol now exports `flushTelemetry(bus): Promise<void>`. Await it after a
+producer's final shutdown emission. It sends a request on
+`experiment:telemetry:flush:v1`; core synchronously flushes JSONL and supplies its
+pending export promise through the request's `waitUntil` callback. This control
+request is not persisted. Absent/disabled core is a no-op; failures remain fail-open.
+It is not a delivery acknowledgment or a benchmark eligibility gate. The earlier
+statements that no flush protocol or OTEL exporter exists are superseded by this
+addition and the OTLP integration section of README.md.

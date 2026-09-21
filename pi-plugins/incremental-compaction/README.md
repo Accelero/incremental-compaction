@@ -40,3 +40,16 @@ Optional events use `experiment:telemetry:v1` with schema version `1.0.0`, sourc
 The producer adapter owns auxiliary usage normalization. Preserve `usage_reported` intact and evolve domain schemas/mappings through shared, versioned utilities outside telemetry-core, reused by `pi-telemetry` where applicable. Mapping-version provenance is part of that target contract, not a claim about fields already emitted by this implementation. Core is domain-agnostic and owns only structural validation, redaction, ordering, persistence and generic export transport; analysis owns authoritative costs. The `pi_usage` field used by other integrations and this extension's `usage_reported` are source evidence, not replacements for or outputs of core normalization. See [the telemetry interface](../telemetry-core/INTERFACE.md) for the generic contract.
 
 Validation: `bun run check` and `bun test`. Tests cover multiple capsules, immutable prefixes, configuration validation, fallback behavior, pipeline ordering, history divergence, enabled auxiliary model/usage wiring, broken telemetry and an actual pinned-Pi extension-loader smoke test. No live-provider calibration or empirical performance claim is included.
+
+## Integration updates (2026-09-21)
+
+LLM blocks accept optional `reasoning`: `off`, `minimal`, `low`, `medium`, `high`,
+`xhigh`, or `max`. Set it explicitly for reproducible runs. Omission preserves the
+previous provider-default behavior. Luna smoke runs use provider `openai-codex`,
+model `gpt-5.6-luna`, `reasoning: "off"`, and 64 output tokens.
+
+Auxiliary usage now uses the shared `pi-usage/v1` mapper, preserving
+`usage_reported` and adding Pi/mapping version, completeness and issue fields.
+Reported reasoning counts are preserved even without thinking deltas; absent
+reasoning counts remain null. This supersedes the earlier provisional mapping
+statement. The plugin depends on the shared usage package, not the core sink.

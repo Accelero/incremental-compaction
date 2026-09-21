@@ -2,7 +2,8 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { randomUUID } from "node:crypto";
 import { resolve, join } from "node:path";
 import { TelemetryCore } from "./src/core.ts";
-import { TELEMETRY_CHANNEL } from "./src/protocol.ts";
+import { TELEMETRY_CHANNEL, TELEMETRY_FLUSH_CHANNEL } from "./src/protocol.ts";
+import { OtelExporter } from "./src/otel.ts";
 import { JsonlSink } from "./src/sinks.ts";
 
 /** Encode the entire ID as a safe single path component, including dot-only IDs. */
@@ -17,6 +18,8 @@ export default function telemetryCore(pi: ExtensionAPI) {
   pi.registerFlag("telemetry-disabled", { type: "boolean", description: "Disable all telemetry recording", default: false });
   pi.registerFlag("telemetry-fsync", { type: "boolean", description: "fsync every event (higher durability and overhead)", default: false });
 
+  pi.registerFlag("telemetry-otel-endpoint", { type: "string", description: "OTLP/HTTP JSON traces URL (opt-in)" });
+  let exporter: OtelExporter | undefined;
   let core: TelemetryCore | undefined;
   let unsubscribe: (() => void) | undefined;
   const reported = new Set<string>();
@@ -26,9 +29,16 @@ export default function telemetryCore(pi: ExtensionAPI) {
     // Do not print payloads, environment values, or filesystem error messages.
     process.stderr.write(`[telemetry-core] ${code}; inspect /telemetry-status\n`);
   };
+  pi.events.on(TELEMETRY_FLUSH_CHANNEL, (request: unknown) => {
+    if (!request || typeof request !== "object" || !("waitUntil" in request) || typeof request.waitUntil !== "function") return;
+    core?.flush();
+    (request.waitUntil as (work: Promise<void>) => void)(exporter?.flush() ?? Promise.resolve());
+  });
   let outputPath: string | undefined;
   let status = "waiting_for_session";
-  pi.on("session_start", (_event, ctx) => {
+  pi.on("session_start", async (_event, ctx) => {
+    if (exporter) await exporter.flush();
+    exporter = undefined;
     core?.flush();
     unsubscribe?.();
     core = undefined;
@@ -44,8 +54,14 @@ export default function telemetryCore(pi: ExtensionAPI) {
       const recordingId = randomUUID();
       const root = String(pi.getFlag("telemetry-dir") ?? process.env.PI_TELEMETRY_DIR ?? "artifacts/telemetry");
       outputPath = join(resolve(ctx.cwd, root), pathId(sessionId), pathId(runId), `events.${recordingId}.jsonl`);
+      const endpoint = pi.getFlag("telemetry-otel-endpoint") ?? process.env.PI_TELEMETRY_OTEL_ENDPOINT;
+      if (typeof endpoint === "string" && endpoint) {
+        try { exporter = new OtelExporter({ endpoint, onError: report }); }
+        catch { report("otel_initialization_failed"); }
+      }
       core = new TelemetryCore({
         sessionId, runId, recordingId,
+        afterWrite: event => exporter?.enqueue(event),
         sink: new JsonlSink(outputPath, pi.getFlag("telemetry-fsync") === true),
         redaction: {
           keys: (process.env.PI_TELEMETRY_REDACT_KEYS ?? "").split(",").filter(Boolean),
@@ -62,7 +78,8 @@ export default function telemetryCore(pi: ExtensionAPI) {
       report(status);
     }
   });
-  pi.on("session_shutdown", () => {
+  pi.on("session_shutdown", async () => {
+    if (exporter) await exporter.flush();
     core?.flush();
     // Pi tears down the scoped bus subscription. Keep it alive for later shutdown
     // handlers: writes are synchronous and keep no file descriptors open.
@@ -70,7 +87,7 @@ export default function telemetryCore(pi: ExtensionAPI) {
   pi.registerCommand("telemetry-status", {
     description: "Show local telemetry destination and recording health",
     handler: (_args, ctx) => {
-      const message = JSON.stringify({ status, path: outputPath, ...core?.health });
+      const message = JSON.stringify({ status, path: outputPath, ...core?.health, otel: exporter?.health });
       if (ctx.hasUI) ctx.ui.notify(message, "info");
       else process.stderr.write(message + "\n");
       return Promise.resolve();

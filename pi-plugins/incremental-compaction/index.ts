@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { VERSION, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { mapPiUsage } from "@incremental-compaction/usage/pi";
+import type { ThinkingLevel } from "@earendil-works/pi-ai";
 import { parseConfig, type Config } from "./src/config.ts";
 import { Engine, type Block, type Emit } from "./src/engine.ts";
 
@@ -25,13 +27,12 @@ export default function incrementalCompaction(pi: ExtensionAPI) {
       const response = await context.modelRegistry.streamSimple(model, {
         systemPrompt: String(block.systemPrompt),
         messages: [{ role: "user", content: text, timestamp: Date.now() }],
-      }, { maxTokens: Number(block.maxOutputTokens), signal: AbortSignal.timeout(Number(block.timeoutMs)) }).result();
-      const usage = response.usage;
-      const payload = { ...metadata, duration_ms: performance.now() - started, provider_usage_raw: null, usage_source: "pi_normalized", usage_reported: usage ?? null, usage_normalized: {
-        input_tokens: usage?.input ?? null, output_tokens: usage?.output ?? null,
-        cache_read_tokens: usage?.cacheRead ?? null, cache_write_tokens: usage?.cacheWrite ?? null,
-        total_tokens: usage?.totalTokens ?? null, reasoning_tokens: null,
-      }, stop_reason: response.stopReason };
+      }, { reasoning: block.reasoning as ThinkingLevel | undefined, maxTokens: Number(block.maxOutputTokens), signal: AbortSignal.timeout(Number(block.timeoutMs)) }).result();
+      const { source_usage, ...mapping } = mapPiUsage(response.usage, {
+        piVersion: VERSION, successful: ["stop", "length", "toolUse"].includes(response.stopReason),
+      });
+      const payload = { ...metadata, duration_ms: performance.now() - started,
+        ...mapping, usage_reported: source_usage, stop_reason: response.stopReason };
       if (response.stopReason === "error" || response.stopReason === "aborted" || response.stopReason === "length") {
         emit("incremental.aux_call.failed", payload, ids);
         terminalEmitted = true;

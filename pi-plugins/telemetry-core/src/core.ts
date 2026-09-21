@@ -9,6 +9,7 @@ export interface CoreOptions {
   runId: string;
   recordingId: string;
   sink: TelemetrySink;
+  afterWrite?: (event: CanonicalEvent) => void;
   redaction?: RedactionOptions;
   maxEventBytes?: number;
   onError?: (code: string) => void;
@@ -52,6 +53,7 @@ export class TelemetryCore {
       this.options.sink.write(event);
       this.sequence++;
       this.health.accepted++;
+      try { this.options.afterWrite?.(structuredClone(event)); } catch { this.report("derived_sink_failed"); }
       return true;
     } catch {
       // Stop after an I/O failure: the last line may be partial; never append behind it.

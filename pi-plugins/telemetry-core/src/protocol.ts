@@ -55,3 +55,12 @@ export function createTelemetryProducer(bus: TelemetryBus, source: string) {
     },
   };
 }
+
+/** Optional control channel, separate from persisted producer events. */
+export const TELEMETRY_FLUSH_CHANNEL = "experiment:telemetry:flush:v1";
+export async function flushTelemetry(bus: TelemetryBus): Promise<void> {
+  const pending: Promise<unknown>[] = [];
+  try { bus.emit(TELEMETRY_FLUSH_CHANNEL, { waitUntil: (work: Promise<unknown>) => { pending.push(work); } }); }
+  catch { /* absent/broken core must remain harmless */ }
+  await Promise.allSettled(pending);
+}

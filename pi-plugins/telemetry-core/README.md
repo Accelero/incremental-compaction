@@ -93,3 +93,29 @@ bun test
 Tests cover protocol validation, arbitrary metrics, ordering, redaction, JSONL writes, session separation, reloads, disabled mode and sink failures. A keyless contract test loads the actual extension through pinned Pi's resource loader and lifecycle runner, with a synthetic producer and no API request.
 
 This is the first working portion of M1/M2. OTEL, generated generic JSON Schema, strict benchmark-required mode, manifests, compression, recovery tooling and Docker qualification remain planned. Provider-specific schemas and normalization are producer/shared-domain work, not missing core features. The synchronous sink interface is an internal persistence boundary; a later OTEL adapter must enqueue asynchronous export only after canonical append succeeds. Domain export projections consume normalized producer fields without interpreting raw Pi/provider usage inside core.
+
+## OTLP integration slice (2026-09-21)
+
+`--telemetry-otel-endpoint http://127.0.0.1:4318/v1/traces` (or
+`PI_TELEMETRY_OTEL_ENDPOINT`) enables OTLP/HTTP JSON export after canonical append.
+Disabled telemetry disables both sinks. The bounded queue holds 256 waiting events,
+sends batches of up to 64, and times out each request after 2 seconds. There are no
+automatic retries; failed/dropped counts are visible in `/telemetry-status` and
+fixed diagnostics go to stderr. Export failure leaves JSONL recording operational.
+Replay with `bun scripts/replay-otel.mjs URL events.jsonl` from the repository root.
+
+This first projection produces one zero-duration generic span per canonical event,
+with deterministic trace/span IDs, source/run/event attributes and the full redacted
+canonical event in `telemetry.canonical_json`. It preserves nulls and exact source
+usage without interpreting provider semantics. It does **not** yet construct nested
+generation spans, expose Langfuse usage attributes, or qualify Langfuse ingestion.
+Backend attribute-size limits can truncate large canonical JSON attributes; JSONL
+remains authoritative. This supersedes the earlier statement that OTEL is absent;
+full M6 qualification remains open.
+
+Producers emitting during shutdown should await `flushTelemetry(pi.events)` after
+their final event. Core's own shutdown hook runs before later producer hooks and
+cannot flush events that have not yet been emitted. The optional control channel
+`experiment:telemetry:flush:v1` carries a `waitUntil(Promise)` callback, not a
+canonical event. With no core, it resolves without doing I/O. Pi telemetry uses it
+for its final `session.ended` event. Abrupt process termination still requires replay.
