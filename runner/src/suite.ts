@@ -51,7 +51,9 @@ export async function runSuite(file: string, outputBase: string, local = false) 
           dataset_id: suite.id, task_id: task.id, batch_id: batchId, condition_id: condition.id, replicate,
           code_version: local ? codeVersion : imageRevision, image_id: imageId, config_hash: digest(JSON.stringify(condition)), model: condition.model, provider: condition.provider,
           reasoning: condition.reasoning, threshold_tokens: condition.compaction.thresholdTokens,
-          native_compaction: condition.nativeCompaction ?? false, compaction_enabled: condition.compaction.enabled, failure_policy: condition.compaction.failurePolicy,
+          history_context_tokens: condition.compaction.historyContextTokens ?? 0,
+          record_contents: condition.recordContents ?? false, export_contents: condition.exportContents ?? false,
+          temperature_requested: condition.temperature ?? null, native_compaction: condition.nativeCompaction ?? false, compaction_enabled: condition.compaction.enabled, failure_policy: condition.compaction.failurePolicy,
           tools: condition.tools.join(','), timeout_seconds: condition.timeoutSeconds,
           compaction_pipeline: JSON.stringify(condition.compaction.pipeline.map(b => ({
             type: b.type, provider: b.provider, model: b.model, reasoning: b.reasoning ?? 'provider-default',

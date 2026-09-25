@@ -9,8 +9,18 @@ export default function fixture(pi: ExtensionAPI) {
       const stream = createAssistantMessageEventStream();
       const last = context.messages.at(-1);
       const write = last?.role === 'user' && JSON.stringify(last.content).includes('[fixture:write]');
+      const auxiliary = JSON.stringify(context).includes("BEGIN_COMPRESSION_TARGET_");
+      let answer = "ORBIT blue";
+      if (auxiliary) {
+        const input = typeof last?.content === 'string' ? last.content : JSON.stringify(last?.content);
+        const match = /BEGIN_COMPRESSION_TARGET_(\S+)\n([\s\S]*)\nEND_COMPRESSION_TARGET_\1/.exec(input);
+        if (!match) throw new Error("Missing fixture compression target");
+        const target = JSON.parse(match[2]) as { blocks?: { id: string; type: string; keep?: boolean }[]; messages?: { role: string; blocks: { id: string; type: string; compress?: boolean }[] }[] };
+        const blocks = target.blocks ?? target.messages?.flatMap(m => m.blocks.filter(b => b.compress).map(b => ({ ...b, keep: m.role === "toolResult" }))) ?? [];
+        answer = JSON.stringify({ version: 1, blocks: blocks.map(b => ({ id: b.id, type: b.type, ...(b.keep ? { keep: true } : { text: 'ORBIT blue' }) })) });
+      }
       const message: AssistantMessage = { role: 'assistant', api: model.api, provider: model.provider, model: model.id,
-        content: write ? [{ type: 'toolCall', id: 'fixture-write', name: 'write', arguments: { path: 'result.txt', content: 'ORBIT blue\n' } }] : [{ type: 'text', text: 'ORBIT blue' }],
+        content: write ? [{ type: 'toolCall', id: 'fixture-write', name: 'write', arguments: { path: 'result.txt', content: 'ORBIT blue\n' } }] : [{ type: 'text', text: answer }],
         usage: { input: 20, output: 4, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 24,
           cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
         stopReason: write ? 'toolUse' : 'stop', timestamp: Date.now() };

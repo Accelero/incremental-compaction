@@ -14,6 +14,8 @@
     "experiments:smoke:local": "bun runner/src/suite.ts configs/experiments/smoke.json --local",
     "experiments:verify": "bun runner/src/verify-langfuse.ts",
     "experiments:auth": "bun runner/src/auth.ts",
+    "experiments:openrouter:setup": "bun runner/src/openrouter.ts",
+    "experiments:openrouter": "bun runner/src/suite.ts configs/experiments/openrouter.json",
     "experiments:smoke": "bun runner/src/smoke-docker.ts",
     "experiments:replay": "bun runner/src/replay.ts"
   },

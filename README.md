@@ -1,7 +1,7 @@
 
 # Incremental Compaction
 
-Incremental Compaction evaluates whether immutable semantic-turn capsules can preserve agent quality while improving context growth, prompt-cache reuse, token use, cost, latency, and performance. The project develops extensions for vanilla Pi and a benchmark runner for reproducible tasks inside isolated Docker containers.
+Incremental Compaction evaluates whether immutable request-tail capsules can preserve agent quality while improving context growth, prompt-cache reuse, token use, cost, latency, and performance. The project develops extensions for vanilla Pi and a benchmark runner for reproducible tasks inside isolated Docker containers.
 
 The initial comparison is raw history vs. mutable rolling summary vs. immutable capsules. Configurations vary compaction prompts, thresholds, models, and retrieval policies; each run records its exact code, container, configuration, metrics, and artifacts.
 

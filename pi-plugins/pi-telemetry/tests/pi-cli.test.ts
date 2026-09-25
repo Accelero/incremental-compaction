@@ -37,7 +37,7 @@ test.skipIf(!pi)("installed Pi CLI loads core and adapter and records mapped usa
       const calls = rows.filter(row => row.event_type === "model_call.completed");
       expect(calls).toHaveLength(1);
       expect(calls[0].payload?.pi_usage).toEqual(report);
-      expect(calls[0].payload).toMatchObject({ usage_mapping_version: "pi-usage/v1", usage_status: "complete",
+      expect(calls[0].payload).toMatchObject({ usage_mapping_version: "pi-usage/v2", usage_status: "complete",
         usage_normalized: { total_tokens: 34, reasoning_tokens: 2, prompt_tokens_total: 27, cache_miss_tokens: 14 } });
       expect(JSON.stringify(rows)).not.toContain("fixture prompt");
     } finally { clearTimeout(timeout); }

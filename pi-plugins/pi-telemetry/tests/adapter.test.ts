@@ -11,7 +11,7 @@ import { MemorySink } from "../../telemetry-core/src/sinks.ts";
 const usage = { input: 100, output: 20, cacheRead: 80, cacheWrite: 10, cacheWrite1h: 4, reasoning: 6, totalTokens: 210,
   cost: { input: 0.1, output: 0.2, cacheRead: 0.03, cacheWrite: 0.04, total: 0.37 } };
 const assistant = (stopReason = "stop", report: unknown = usage) => ({ role: "assistant", provider: "fixture", model: "fake", content: [{ type: "text", text: "PRIVATE" }], stopReason, usage: report });
-function harness(enabled = true, broken = false) {
+function harness(enabled = true, broken = false, recordContents = false) {
   const handlers = new Map<string, (event: unknown, ctx: ExtensionContext) => unknown>();
   const events: TelemetryEvent[] = [];
   const sink = new MemorySink();
@@ -22,7 +22,7 @@ function harness(enabled = true, broken = false) {
       if (channel === TELEMETRY_FLUSH_CHANNEL) return;
       expect(channel).toBe(TELEMETRY_CHANNEL); if (broken) throw new Error("unavailable"); validateEvent(event); events.push(event); core.record(event);
     } } };
-  registerTelemetry(pi as unknown as ExtensionAPI, { enabled, now: () => time, id: () => `id-${++seq}` });
+  registerTelemetry(pi as unknown as ExtensionAPI, { enabled, recordContents, now: () => time, id: () => `id-${++seq}` });
   const ctx = { sessionManager: { getSessionId: () => "session-1" }, getContextUsage: () => ({ tokens: 200, contextWindow: 1000, percent: 20 }) } as unknown as ExtensionContext;
   const fire = (name: string, event: object = {}) => {
     const handler = handlers.get(name);
@@ -43,7 +43,8 @@ function start(h: ReturnType<typeof harness>) { h.fire("session_start", { reason
 test("authoritative usage, sparse streaming, timing, context correlation and producer envelope", () => {
   const h = harness(); expect(h.events).toEqual([]); start(h);
   h.fire("context", { messages: [{ content: "PRIVATE" }] });
-  h.fire("message_start", { message: assistant() }); h.tick(12);
+  h.fire("message_start", { message: assistant() });
+  h.fire("before_provider_request", { payload: {} }); h.tick(12);
   for (const delta of ["", "PRIVATE", "more"]) h.fire("message_update", { message: assistant(), assistantMessageEvent: { type: "thinking_delta", delta } });
   h.tick(8); h.fire("message_end", { message: assistant() });
   const completed = h.events.filter(e => e.event_type === "model_call.completed");
@@ -153,4 +154,30 @@ test("invalid domain usage is retained by core without treating structural accep
   h.fire("message_end", { message: assistant("stop", source) });
   expect(h.canonical.at(-1)?.payload).toMatchObject({ pi_usage: source, usage_status: "invalid",
     usage_normalized: null, usage_validation_scope: "pi_usage_fields", usage_issues: ["invalid:total_mismatch"] });
+});
+
+test("provider failure telemetry retains HTTP status without private response text", () => {
+  const h = harness(); start(h);
+  h.fire("message_end", { message: { ...assistant("error"), errorMessage: '402: {"message":"Insufficient credits", "key":"PRIVATE"}' } });
+  const completed = h.canonical.find(e => e.event_type === "model_call.completed");
+  expect(completed?.payload?.provider_error).toMatchObject({ http_status: 402, category: "payment_required" });
+  expect(JSON.stringify(h.canonical)).not.toContain("PRIVATE");
+});
+
+test("main request timing excludes context preparation with contents enabled or disabled", () => {
+  for (const recordContents of [false, true]) {
+    const h = harness(true, false, recordContents); start(h);
+    h.fire("context", { messages: [] });
+    h.fire("message_start", { message: assistant() });
+    h.tick(4000); // Auxiliary compression occurs during context preparation.
+    expect(h.events.some(e => e.event_type === "model_call.started")).toBe(false);
+    h.fire("before_provider_request", { payload: {} });
+    h.tick(10);
+    h.fire("message_update", { assistantMessageEvent: { type: "text_delta", delta: "hello" } });
+    h.tick(20); h.fire("message_end", { message: assistant() });
+    expect(h.events.filter(e => e.event_type === "model_call.started")).toHaveLength(1);
+    expect(h.events.find(e => e.event_type === "model_call.started")?.payload?.start_hook).toBe("before_provider_request");
+    expect(h.events.find(e => e.event_type === "model_call.completed")?.payload).toMatchObject({ duration_ms: 30, time_to_first_token_ms: 10 });
+    expect(h.events.filter(e => e.event_type === "model_call.request_content")).toHaveLength(recordContents ? 1 : 0);
+  }
 });

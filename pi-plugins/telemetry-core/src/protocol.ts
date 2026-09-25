@@ -16,6 +16,10 @@ export interface TelemetryEvent {
   schema_version: typeof SCHEMA_VERSION;
   source: string;
   event_type: string;
+  /** Persist locally only; never forward to derived/export sinks. */
+  local_only?: boolean;
+  /** Explicitly opted-in content capture; credential redaction still applies. */
+  content_record?: boolean;
   /** Optional guard against attributing a delayed event to a new session. */
   session_id?: string;
   correlation?: Record<string, string>;

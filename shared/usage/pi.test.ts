@@ -76,3 +76,14 @@ test("shared mapping is independent of main/auxiliary roles and source field nam
   const auxiliary = { usage_reported: usage };
   expect(mapPiUsage(main.pi_usage, options)).toEqual(mapPiUsage(auxiliary.usage_reported, options));
 });
+
+ test("Pi cost estimates preserve USD buckets, reject unknown and invalid evidence", () => {
+  expect(mapPiUsage(usage, options).cost_estimate).toEqual({ source: "pi_model_pricing", currency: "USD", estimated: true,
+    details: { input: 0.1, output: 0.2, input_cache_read: 0.03, input_cache_write: 0.04, total: 0.37 } });
+  for (const cost of [undefined, { total: 1 }, { ...usage.cost, input: -1 }, { ...usage.cost, total: 5 }]) {
+    expect(mapPiUsage({ ...usage, cost }, options).cost_estimate).toBeNull();
+  }
+  expect(mapPiUsage(usage, { ...options, piVersion: "future" }).cost_estimate).toBeNull();
+  expect(mapPiUsage({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 0,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, { ...options, successful: false }).cost_estimate).toBeNull();
+});

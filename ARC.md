@@ -119,6 +119,114 @@ This adapter owns interpretation of Pi-reported usage. It preserves the source u
 
 Its producer adapter owns auxiliary usage mapping and should reuse the same domain schema/utilities as `pi-telemetry`. Source usage remains intact alongside any derived fields; telemetry-core does not normalize it.
 
+#### Request-tail compaction policy (2026-09-24)
+
+Compaction runs at Pi's public `context` hook before each main-model request,
+including tool continuations within a user turn. `thresholdTokens` counts the
+entire uncompressed conversation tail, excluding preserved system messages and
+existing capsules. Below the threshold, that tail remains raw. At or above it,
+the whole tail is replaced by one new immutable capsule. Zero compresses every
+nonempty new tail, including the initial user request. Completed tool exchanges
+stay together; incomplete or orphaned exchanges are deferred without modification.
+The previous first/current-user-turn protection no longer applies.
+
+`historyContextTokens` defaults to zero. A positive budget supplies the newest
+contiguous suffix of whole prior capsules as reference-only compressor context,
+rounded down to the token estimate limit. A capsule spanning multiple requests
+is never split. Reference and target have separate collision-resistant section
+markers, and mandatory compressor system instructions restrict output to the
+target. The entire target is serialized without tool-output truncation. Subsequent
+pipeline stages receive the prior stage's output as target, with the same reference.
+
+Capsules retain message ranges, source digests and inclusive request-index ranges;
+the raw session remains independent evidence. System instructions/tool definitions
+remain exact. Successful nonempty capsules are accepted even when framing makes a
+short tail expand. Zero-threshold append-only request prefixes support cache reuse,
+but do not guarantee provider cache hits. Positive thresholds can replace a raw
+suffix already transmitted; that suffix is not cache-stable. History edits start
+a new active lineage without mutating the append-only capsule ledger.
+
+Producer events record request indices, remaining raw-tail token estimates,
+reference-context estimates and capsule IDs, and deferred tool exchanges; prompt
+and capsule text are not telemetry. Core remains domain-agnostic.
+
+With `failurePolicy: retain`, a failed attempted range is finalized unchanged as
+raw history and the processing cursor advances past it. It is never retried in
+the current history lineage and does not count toward the pending-tail threshold.
+Later compaction targets contain only newly appended messages. Earlier capsules
+remain immutable; retained ranges are not counted as successful capsules and are
+not supplied as compressed reference capsules. Failure telemetry identifies the
+source range with `disposition: retained_raw` and `retry: false`; reconstruction
+reports retained raw segment/token counts separately from pending-tail tokens.
+Incomplete tool exchanges are still deferred, not finalized. History edits or
+session reloads reset processing state; `failurePolicy: error` still throws.
+
+#### Structured capsule contents (2026-09-25)
+
+Capsule schema 2.0.0 replaces the former single user-summary message with an
+immutable list of reconstructed Pi messages. The compressor receives an explicit
+role/block view of the tail: editable `text` and `thinking` blocks have stable
+IDs; tool calls and other preserved blocks are context only. It returns strict
+`{"version":1,"blocks":[{"id":"m0b0","type":"text","text":"..."}]}` JSON.
+Every editable block must appear exactly once, in order, with the same ID/type.
+An entry may use `keep:true` instead of `text` to preserve the exact block without
+spending auxiliary output tokens repeating it. In multi-stage pipelines, keep
+refers to the immediately preceding stage, not the original uncompressed input.
+The auxiliary prompt distinguishes literal tool evidence from reasoning using
+message roles and block types, without a hardcoded content mode or fidelity gate.
+It requires language-aware cleanup of whitespace, comments, formatting and
+irrelevant logs while preserving literal code/data, syntax, values and diagnostic
+evidence. It forbids replacing file contents with narrative descriptions.
+Reasoning may become terse keywords but must retain conclusions, rejected options
+and source-stated reasons. The plugin validates output structure; source-level
+semantic fidelity is the auxiliary model's responsibility, not mechanically
+certified by the parser.
+The plugin owns roles, tool IDs/names/arguments, result linkage, timestamps and
+source metadata. It validates every pipeline stage before reconstructing typed
+messages. Invalid output follows the configured retain/error policy. No source
+session entries or reported usage are rewritten.
+
+Mandatory auxiliary instructions require objective, neutral, source-only
+compression: no new suggestions, opinions, recommendations, solutions or facts;
+preserve attribution, uncertainty, negation and the distinction between plans
+and completed work. Structural validation cannot guarantee semantic fidelity.
+
+Replayable plain OpenAI-completions reasoning field markers and single unsigned
+`reasoning.text` replay entries are updated along with their thinking text.
+Cryptographically signed, encrypted, redacted, unknown and unsupported reasoning
+formats remain exact rather than fabricating signatures or silently flattening
+thinking into text. Images and tool-call arguments also remain exact. Text replay
+signatures are removed from rewritten text blocks. The main provider still owns
+its final transport representation; not all providers accept edited reasoning.
+Main-model messages contain only natural compressed content, with no capsule
+labels or IDs. Request telemetry correlates active IDs from engine state
+(`provenance: engine_context`), not by searching the wire payload. Reference
+history for the auxiliary model contains whole structured capsules with IDs and
+is budgeted by its serialized text.
+
+#### Opt-in benchmark content evidence
+
+The metadata-only default remains unchanged. Benchmark conditions may explicitly
+set `recordContents: true` to record request bodies, model responses and tool
+results through the shared event channel into canonical JSONL. This is an explicit
+exception to content omission: credentials, headers, known secret values and raw
+error details are still redacted before persistence. Main requests are captured
+at `before_provider_request`; auxiliary requests use the public `onPayload`
+callback. Responses are Pi-normalized message objects, not raw HTTP responses.
+Capture hooks observe payloads without replacing them. They cannot capture later
+mutations by other extensions; these runner configurations load no such mutators.
+
+Generic envelope fields `content_record` and `local_only` identify content evidence
+and restrict its routing. Core permits content fields only with explicit recording
+configuration and remains unaware of model/provider semantics. Local-only events
+never reach derived sinks, including OTEL replay. `exportContents: true` separately
+authorizes sanitized content export and requires recording to be enabled. The
+Langfuse projection places content in input/output observations linked beneath
+the corresponding generation or tool; usage stays on the original completion
+observation, preventing duplicate token accounting. Content records share call,
+tool, session and run identifiers with metadata events. Events exceeding the
+recording size limit are rejected visibly, never silently truncated.
+
 ### Extension loading
 
 Extensions load in this order:
@@ -138,10 +246,15 @@ Langfuse project     = Incremental Compaction
 Dataset              = benchmark suite and version
 Experiment           = one condition x seed execution
 Experiment item      = one benchmark task
+Session              = one native Pi session (batch_id remains metadata)
 Trace                = one task execution
 Observation/span     = model call, tool call, compaction, retrieval, or evaluation
 Score                = success, quality, correctness, or efficiency measurement
 ```
+
+Runner lifecycle events have a synthetic session identifier and do not set the
+Langfuse session attribute. Pi events supply the native session ID for the trace.
+The task manifest records this ID for ingestion verification.
 
 Langfuse currently assumes that a dataset item appears once in an experiment. Repetitions therefore use separate experiments and are correlated using `batch_id`, `condition_id`, and `replicate`.
 
@@ -492,3 +605,37 @@ recorded in terminal manifests. Default native Pi event/session artifacts are
 redacted; credentials stay in a separate local mount and never enter images or run
 artifacts. Containerized qualification remains pending until the Docker smoke and
 Langfuse API verification run on a Docker host. See docker/README.md for operation.
+
+### Pi-estimated cost display
+
+The shared Pi usage mapper additionally emits `cost_estimate` (source
+`pi_model_pricing`, currency `USD`, estimated `true`, and `details` with input,
+output, input_cache_read, input_cache_write, total). It copies valid Pi cost
+buckets without repricing; output cost includes reasoning. Missing, invalid or
+unverified failed-request evidence remains null. Original Pi usage stays intact.
+This is a display estimate, not provider billing or authoritative `cost_derived`.
+The Pi/Langfuse projection exports it only on generation observations via
+`langfuse.observation.cost_details`, with estimate/source metadata. Replay can
+map older source evidence using its recorded supported Pi version without
+rewriting JSONL. Core remains domain-agnostic.
+
+Explicit experiment sampling is owned by the runner, not telemetry: an optional
+runner extension sets the main request temperature through Pi's public
+`before_provider_request` API before telemetry observes the request. Auxiliary
+sampling is explicit in each compaction LLM block. The experiment runner defaults both temperatures to zero; standalone Pi/plugin
+usage preserves provider defaults on omission. Recorded settings describe requests, not verified provider acceptance.
+
+#### Deterministic payload preprocessing (2026-09-25)
+
+Explicit `terminal` and `json` pipeline stages run before auxiliary stages and
+are independently bypassable with `enabled: false`. A registry of text filters
+operates only on individual tool-result text blocks, never on serialized prompt
+framing, reference context, tool identities/arguments or other message roles.
+Terminal filtering removes SGR presentation escapes only; JSON filtering removes
+external whitespace from valid complete JSON while copying original literals.
+The engine reconstructs typed messages between stages and serializes only at the
+auxiliary boundary. Raw evidence and immutable prior capsules remain unchanged.
+Each successful enabled stage emits `incremental.stage.completed` through the
+existing channel, with index/type, duration, character counts and Pi-estimated
+before/after tokens and signed savings. These are intermediate target-history
+measurements, not provider usage or final realized savings on failed pipelines.

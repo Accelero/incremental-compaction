@@ -4,6 +4,7 @@ export type EventType =
   | "session.started" | "session.ended" | "agent.started" | "agent.ended" | "agent.settled"
   | "turn.started" | "turn.completed" | "context.sampled"
   | "model_call.started" | "model_call.first_token" | "model_call.completed"
+  | "model_call.request_content" | "model_call.response_content" | "tool_call.result_content"
   | "tool_call.started" | "tool_call.completed" | "tool_call.result"
   | "compaction.started" | "compaction.completed" | "compaction.failed" | "model.changed";
 export interface Correlation {

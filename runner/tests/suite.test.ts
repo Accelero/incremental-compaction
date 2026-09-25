@@ -31,7 +31,7 @@ test('suite copies fresh workspaces and exports Langfuse experiment roots, gener
     expect(new Set(roots.map(s => s.spanId)).size).toBe(4);
     for (const span of spans) {
       const a = attrs(span);
-      expect(a['langfuse.experiment.item.root_observation_id']).toBe(span.parentSpanId ?? span.spanId);
+      expect(roots.some(root => root.traceId === span.traceId && root.spanId === a['langfuse.experiment.item.root_observation_id'])).toBe(true);
       expect(a['langfuse.experiment.dataset.id']).toBe('pi-smoke-v1');
     }
     expect(spans.some(s => attrs(s)['langfuse.observation.type'] === 'generation')).toBe(true);

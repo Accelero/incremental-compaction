@@ -34,7 +34,7 @@ async function run(enabled: boolean, coreMode: "enabled" | "disabled" | "absent"
     if (incremental) {
       const configPath = join(dir, "compaction.json");
       await writeFile(configPath, JSON.stringify({ enabled: true, telemetry: true, thresholdTokens: 80, failurePolicy: "retain",
-        pipeline: [{ type: "llm", provider: model.provider, model: model.id, systemPrompt: "summary", reasoning: "off", maxOutputTokens: 50, timeoutMs: 1000 }] }));
+        pipeline: [{ type: "terminal", enabled: true }, { type: "json", enabled: true }, { type: "llm", provider: model.provider, model: model.id, systemPrompt: "summary", reasoning: "off", maxOutputTokens: 50, timeoutMs: 1000 }] }));
       loaded.runtime.flagValues.set("incremental-compaction-config", configPath);
     }
     const runtime = await ModelRuntime.create({ authPath: join(dir, "auth.json"), modelsPath: null, modelsStorePath: join(dir, "models"), refreshOnCreate: false });
@@ -81,7 +81,8 @@ test("real Pi and core JSONL: exact usage, lifecycle capture, unchanged disabled
   expect(assistants(enabled)).toEqual(assistants(coreDisabled)); expect(assistants(enabled)).toEqual(assistants(disabled)); expect(assistants(enabled)).toEqual(assistants(absent));
   const calls = enabled.canonical.filter(event => event.event_type === "model_call.completed");
   expect(calls).toHaveLength(1); expect(calls[0].payload?.pi_usage).toEqual(report);
-  expect(calls[0].payload).toMatchObject({ usage_status: "complete", usage_mapping_version: "pi-usage/v1", pi_version: "0.86.1",
+  expect(calls[0].payload?.cost_estimate).toMatchObject({ source: "pi_model_pricing", currency: "USD", estimated: true, details: { total: 0 } });
+  expect(calls[0].payload).toMatchObject({ usage_status: "complete", usage_mapping_version: "pi-usage/v2", pi_version: "0.86.1",
     usage_normalized: { input_tokens: 11, output_tokens: 7, reasoning_tokens: 2, cache_read_tokens: 13, cache_write_tokens: 3,
       total_tokens: 34, prompt_tokens_total: 27, cache_miss_tokens: 14 } });
   expect(enabled.events.filter(event => event.event_type === "model_call.first_token")).toHaveLength(1);
@@ -103,12 +104,24 @@ test("all three plugins: multiple capsules, exact auxiliary usage, and core-disa
   expect(disabled.canonical).toEqual([]);
   expect(absent.canonical).toEqual([]);
   const capsules = enabled.canonical.filter(e => e.event_type === "incremental.capsule.created");
-  expect(capsules).toHaveLength(2);
-  expect(new Set(capsules.map(e => e.correlation?.capsule_id)).size).toBe(2);
+  expect(capsules).toHaveLength(3);
+  expect(new Set(capsules.map(e => e.correlation?.capsule_id)).size).toBe(3);
   const auxiliary = enabled.canonical.filter(e => e.event_type === "incremental.aux_call.completed");
-  expect(auxiliary).toHaveLength(2);
-  for (const event of auxiliary) expect(event.payload).toMatchObject({ role: "aux_incremental", usage_reported: report,
-    usage_status: "complete", usage_mapping_version: "pi-usage/v1", usage_normalized: { reasoning_tokens: 2, total_tokens: 34 } });
+  expect(auxiliary).toHaveLength(3);
+  const stages = enabled.canonical.filter(e => e.event_type === "incremental.stage.completed");
+  expect(stages).toHaveLength(9);
+  expect(stages.slice(0, 3).map(e => e.payload?.stage_type)).toEqual(["terminal", "json", "llm"]);
+  for (const aux of auxiliary) {
+    const position = enabled.canonical.indexOf(aux);
+    const nextStart = enabled.canonical.slice(position + 1).find(e => e.event_type === "model_call.started");
+    const nextEnd = enabled.canonical.slice(position + 1).find(e => e.event_type === "model_call.completed");
+    expect(nextStart).toBeDefined();
+    expect(nextStart?.payload?.start_hook).toBe("before_provider_request");
+    expect(nextStart?.correlation?.model_call_id).toBe(nextEnd?.correlation?.model_call_id);
+  }
+
+  for (const event of auxiliary) expect(event.payload).toMatchObject({ role: "aux_incremental", usage_reported: report, cost_estimate: { source: "pi_model_pricing", currency: "USD", estimated: true, details: { total: 0 } },
+    usage_status: "complete", usage_mapping_version: "pi-usage/v2", usage_normalized: { reasoning_tokens: 2, total_tokens: 34 } });
   expect(enabled.canonical.filter(e => e.event_type === "model_call.completed")).toHaveLength(4);
 }, 30000);
 

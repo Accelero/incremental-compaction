@@ -30,17 +30,17 @@ const server = createServer((req, res) => {
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const endpoint = `http://127.0.0.1:${server.address().port}/v1/traces`;
-const block = { type: 'llm', provider: 'openai-codex', model: 'gpt-5.6-luna', reasoning: 'off',
+const block = { temperature: 0, type: 'llm', provider: 'openai-codex', model: 'gpt-5.6-luna', reasoning: 'off',
   systemPrompt: 'Summarize the segment in at most 12 words. Preserve the project code and color. Return summary only.', maxOutputTokens: 64, timeoutMs: 30000 };
 const cases = [
-  { name: 'tool-calls', turns: 2, capsules: 0, tools: true },
+  { name: 'tool-calls', turns: 2, capsules: 0, tools: true, thresholdTokens: 100000 },
   { name: 'recall', turns: 4, capsules: 2, recall: true },
-  { name: 'incremental', turns: 4, capsules: 2 },
+  { name: 'incremental', turns: 4, capsules: 3 },
   { name: 'high-threshold', turns: 3, capsules: 0, thresholdTokens: 100000 },
   { name: 'disabled', turns: 3, capsules: 0, enabled: false },
-  { name: 'two-blocks', turns: 3, capsules: 1, pipeline: [block, block] },
+  { name: 'two-blocks', turns: 3, capsules: 2, pipeline: [block, block] },
   { name: 'retain-failure', turns: 3, capsules: 0, pipeline: [{ ...block, model: 'unavailable-integration-model' }] },
-  { name: 'otel-unavailable', turns: 3, capsules: 1, offline: true },
+  { name: 'otel-unavailable', turns: 3, capsules: 2, offline: true },
   { name: 'telemetry-disabled', turns: 3, telemetryDisabled: true },
 ];
 const summaries = [];
@@ -49,9 +49,10 @@ try {
     const dir = join(out, condition.name); mkdirSync(dir, { recursive: true });
     if (condition.tools) writeFileSync(join(dir, 'tool-fixture.txt'), 'ORBIT blue\n');
     const config = { enabled: condition.enabled ?? true, thresholdTokens: condition.thresholdTokens ?? 80,
-      failurePolicy: 'retain', telemetry: true, pipeline: condition.pipeline ?? [block] };
+      historyContextTokens: 0, failurePolicy: 'retain', telemetry: true, pipeline: condition.pipeline ?? [block] };
     writeFileSync(join(dir, 'config.json'), JSON.stringify(config, null, 2));
     const args = ['--offline', '--no-extensions', '--no-skills', '--no-context-files', '--no-prompt-templates', '--no-themes', ...(condition.tools ? ['--tools', 'read'] : ['--no-tools']),
+      '-e', join(root, 'runner/src/sampling.ts'),
       ...['telemetry-core', 'pi-telemetry', 'incremental-compaction'].flatMap(p => ['-e', join(root, 'pi-plugins', p, 'index.ts')]),
       '--provider', 'openai-codex', '--model', 'gpt-5.6-luna', '--thinking', 'off',
       '--system-prompt', condition.tools ? 'Use the read tool for the requested path exactly once, then reply OK even if the tool fails.' : 'This is a synthetic integration test. Reply exactly OK unless asked to recall, then reply with the project code and color only.',
@@ -60,7 +61,7 @@ try {
       '--incremental-compaction-config', join(dir, 'config.json'), '--mode', 'rpc',
       ...(condition.telemetryDisabled ? ['--telemetry-disabled'] : [])];
     writeFileSync(join(dir, 'command.json'), JSON.stringify(['pi', ...args], null, 2));
-    const child = spawn('pi', args, { cwd: root, env: process.env, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn('pi', args, { cwd: root, env: { ...process.env, PI_EXPERIMENT_TEMPERATURE: '0' }, stdio: ['pipe', 'pipe', 'pipe'] });
     const raw = []; let settled;
     const exit = new Promise(resolve => child.on('exit', (code, signal) => resolve({ code, signal })));
     const watchdog = setTimeout(() => child.kill('SIGTERM'), 120000);
@@ -102,7 +103,7 @@ try {
       if (!condition.offline) assert.deepEqual(spans.map(s => JSON.parse(s.attributes.find(a => a.key === 'telemetry.canonical_json').value.stringValue)), events);
       else assert.equal(spans.length, 0);
       if (condition.tools) { const tools = events.filter(e => e.event_type === 'tool_call.completed'); assert.equal(tools.length, 2); assert.equal(tools.filter(e => e.payload.is_error).length, 1); }
-      if (condition.name === 'retain-failure') assert.equal(events.filter(e => e.event_type === 'incremental.capsule.failed').length, 1);
+      if (condition.name === 'retain-failure') assert.equal(events.filter(e => e.event_type === 'incremental.capsule.failed').length, 2);
     }
     const summary = { condition: condition.name, passed: true, events: events.length, capsules: capsules.length,
       calls: calls.map(e => ({ role: e.payload.role, ...e.payload.usage_normalized })),

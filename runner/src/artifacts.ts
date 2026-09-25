@@ -3,6 +3,7 @@ import { readdir, readFile, lstat, mkdir, copyFile, writeFile, rename } from 'no
 import { join, dirname } from 'node:path';
 import { redact } from '../../pi-plugins/telemetry-core/src/redaction.ts';
 import type { JsonValue } from '../../pi-plugins/telemetry-core/src/protocol.ts';
+import { describeProviderError } from '../../shared/usage/errors.ts';
 export const digest = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex');
 export async function writeJson(path: string, data: unknown) {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
@@ -33,6 +34,15 @@ export async function hashes(dir: string, prefix = ''): Promise<Record<string, s
   return result;
 }
 export function sanitize(value: unknown, secrets: string[] = []): JsonValue {
-  return redact(JSON.parse(JSON.stringify(value)) as JsonValue, { values: secrets,
+  const diagnostics = (item: JsonValue): JsonValue => {
+    if (Array.isArray(item)) return item.map(diagnostics);
+    if (item !== null && typeof item === 'object') {
+      const result = Object.fromEntries(Object.entries(item).map(([key, child]) => [key, diagnostics(child)]));
+      if (typeof item.errorMessage === 'string') result.provider_error = describeProviderError(item.errorMessage);
+      return result;
+    }
+    return item;
+  };
+  return redact(diagnostics(JSON.parse(JSON.stringify(value)) as JsonValue), { values: secrets,
     keys: ['text', 'delta', 'partial', 'arguments', 'args', 'result', 'errorMessage', 'stack', 'systemPrompt', 'prompts'] });
 }

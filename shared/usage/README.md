@@ -1,7 +1,7 @@
 # Shared Pi usage mapping
 
 `@incremental-compaction/usage/pi` exports `mapPiUsage`,
-`PI_USAGE_MAPPING_VERSION` (`pi-usage/v1`) and `SUPPORTED_PI_VERSION` (`0.86.1`).
+`PI_USAGE_MAPPING_VERSION` (`pi-usage/v2`) and `SUPPORTED_PI_VERSION` (`0.86.1`).
 This is a pure domain utility with no dependency on core, Pi runtime, sinks,
 pricing or exporters. The main and auxiliary adapters can use the same mapping
 without changing their existing source-field names.
@@ -54,3 +54,18 @@ new projections from immutable source evidence. No existing JSONL is rewritten.
 Run `bun run check` at the repository root. Fixtures cover source preservation,
 missing fields, cache hits/misses/writes, reasoning subsets, invalid domains,
 unknown versions, failed zero usage and equivalent main/auxiliary input shapes.
+
+`@incremental-compaction/usage/errors` extracts an HTTP status from a leading Pi
+error status (for example `402: ...`) and maps it to an allowlisted category and
+fixed diagnostic summary. Unknown formats retain a null status and `unknown`
+category. It never returns provider response text, headers, URLs, or prompts.
+Main and auxiliary producers use `provider_error`; runner artifacts retain the
+same structured diagnostic alongside a redacted `errorMessage`. Langfuse projects
+these fields into error status and observation metadata. Classification comes
+from Pi's error string, not a captured raw HTTP response.
+
+`cost_estimate` copies validated Pi USD costs with `source: pi_model_pricing`
+and `estimated: true`. Its `details` contains input, output (including reasoning),
+input_cache_read, input_cache_write and total. Missing/invalid costs are null;
+failed requests with unverified zero usage have no estimate. No prices are
+recomputed. Langfuse receives the estimate on generation spans only.

@@ -1,5 +1,5 @@
 /** Pure domain mapping. No core, Pi runtime, filesystem, pricing or exporter dependency. */
-export const PI_USAGE_MAPPING_VERSION = "pi-usage/v1";
+export const PI_USAGE_MAPPING_VERSION = "pi-usage/v2";
 export const SUPPORTED_PI_VERSION = "0.86.1";
 type Json = null | boolean | number | string | Json[] | JsonObject;
 interface JsonObject { [key: string]: Json }
@@ -47,7 +47,7 @@ export function mapPiUsage(value: unknown, options: MappingOptions) {
     usage_mapping_version: supported ? PI_USAGE_MAPPING_VERSION : null,
   };
   const unavailable = (status: "unavailable" | "invalid") => ({
-    ...base, usage_normalized: null, usage_status: status, usage_issues: issues,
+    ...base, cost_estimate: null, usage_normalized: null, usage_status: status, usage_issues: issues,
   });
   if (!supported) { issues.push("mapping_unavailable"); return unavailable("unavailable"); }
   if (source === null) return unavailable(issues.length ? "invalid" : "unavailable");
@@ -83,6 +83,7 @@ export function mapPiUsage(value: unknown, options: MappingOptions) {
   }
   return {
     ...base,
+    cost_estimate: piCostEstimate(source.cost),
     usage_normalized: {
       input_tokens: input, output_tokens: output, cache_read_tokens: read, cache_write_tokens: write,
       cache_write_1h_tokens: write1h, reasoning_tokens: reasoning, total_tokens: total,
@@ -91,4 +92,17 @@ export function mapPiUsage(value: unknown, options: MappingOptions) {
     usage_status: issues.length ? "incomplete" : "complete",
     usage_issues: issues,
   };
+}
+
+/** Copy Pi's price-table estimate; never recompute prices or imply provider billing. */
+function piCostEstimate(value: Json | undefined) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const keys = ["input", "output", "cacheRead", "cacheWrite", "total"] as const;
+  if (keys.some(k => typeof value[k] !== "number" || !Number.isFinite(value[k]) || value[k] < 0)) return null;
+  const cost = value as Record<typeof keys[number], number>;
+  const sum = cost.input + cost.output + cost.cacheRead + cost.cacheWrite;
+  if (Math.abs(sum - cost.total) > 1e-9 * Math.max(1, sum, cost.total)) return null;
+  return { source: "pi_model_pricing", currency: "USD", estimated: true,
+    details: { input: cost.input, output: cost.output, input_cache_read: cost.cacheRead,
+      input_cache_write: cost.cacheWrite, total: cost.total } };
 }

@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fixtureCompression } from "./structured-fixture.ts";
 import extension from "../index.ts";
-import type { ExtensionAPI, ExtensionContext, ContextEvent, ContextEventResult } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, ContextEvent, ContextEventResult, BeforeProviderRequestEvent } from "@earendil-works/pi-coding-agent";
 test("auxiliary request uses separate model and prompt, usage stays exact, telemetry failure is isolated", async () => {
   const dir = mkdtempSync(join(tmpdir(), "ic-enabled-"));
   try {
@@ -18,13 +19,20 @@ test("auxiliary request uses separate model and prompt, usage stays exact, telem
       const model = { id: "small" };
       const ctx = { sessionManager: { getSessionId: () => "session" }, modelRegistry: {
         find: (provider: string, id: string) => { expect([provider, id]).toEqual(["fixture", "small"]); return model; },
-        streamSimple: (m: unknown, request: { systemPrompt: string }, options: { maxTokens: number; reasoning: string }) => { calls++; expect(m).toBe(model); expect(request.systemPrompt).toBe("preserve facts"); expect(options.maxTokens).toBe(100); expect(options.reasoning).toBe("off"); return { result: () => Promise.resolve({ usage, stopReason: "stop", content: [{ type: "text", text: "summary" }] }) }; },
+        streamSimple: (m: unknown, request: { systemPrompt: string; messages: { content: string }[] }, options: { maxTokens: number; reasoning: string }) => { calls++; expect(m).toBe(model); expect(request.systemPrompt).toContain("preserve facts"); expect(request.systemPrompt).toContain("COMPRESSION_TARGET"); expect(request.systemPrompt).toContain("REFERENCE_CONTEXT"); expect(options.maxTokens).toBe(100); expect(options.reasoning).toBe("off"); return { result: () => Promise.resolve({ usage, stopReason: "stop", content: [{ type: "text", text: fixtureCompression(request.messages[0].content) }] }) }; },
       } };
       await hook("session_start")({ type: "context", messages: [] }, ctx as unknown as ExtensionContext);
       const messages = ["prefix", "x".repeat(4000), "latest"].map(content => ({ role: "user" as const, content, timestamp: 1 }));
       const result = await hook("context")({ type: "context", messages }, ctx as unknown as ExtensionContext);
-      expect(calls).toBe(1); expect(JSON.stringify(result?.messages?.[1])).toContain("summary");
+      expect(calls).toBe(1); expect(JSON.stringify(result?.messages?.[0])).toContain("summary");
+      const payload = { messages: result?.messages, private_field: "do not persist" };
+      const before = JSON.stringify(payload);
+      const inspect = hooks.get("before_provider_request") as unknown as (event: BeforeProviderRequestEvent) => void;
+      inspect({ type: "before_provider_request", payload });
+      expect(JSON.stringify(payload)).toBe(before);
+      expect(JSON.stringify(events)).not.toContain("do not persist");
       if (!broken) {
+        expect(events.find(e => e.event_type === "incremental.request_context")?.payload).toMatchObject({ capsule_count: 1 });
         const completed = events.filter(e => e.event_type === "incremental.aux_call.completed");
         expect(completed).toHaveLength(1);
         expect(completed[0].payload.usage_reported).toEqual(usage);

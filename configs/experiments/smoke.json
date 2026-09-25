@@ -39,6 +39,8 @@
         "telemetry": true,
         "failurePolicy": "retain",
         "pipeline": [
+          { "type": "terminal", "enabled": true },
+          { "type": "json", "enabled": true },
           {
             "type": "llm",
             "provider": "experiment-fixture",
@@ -46,10 +48,15 @@
             "reasoning": "off",
             "systemPrompt": "Summarize the synthetic notes briefly.",
             "maxOutputTokens": 64,
-            "timeoutMs": 10000
+            "timeoutMs": 10000,
+            "temperature": 0
           }
-        ]
-      }
+        ],
+        "historyContextTokens": 0
+      },
+      "recordContents": true,
+      "exportContents": true,
+      "temperature": 0
     },
     {
       "id": "incremental",
@@ -68,6 +75,8 @@
         "telemetry": true,
         "failurePolicy": "retain",
         "pipeline": [
+          { "type": "terminal", "enabled": true },
+          { "type": "json", "enabled": true },
           {
             "type": "llm",
             "provider": "experiment-fixture",
@@ -75,10 +84,15 @@
             "reasoning": "off",
             "systemPrompt": "Summarize the synthetic notes briefly.",
             "maxOutputTokens": 64,
-            "timeoutMs": 10000
+            "timeoutMs": 10000,
+            "temperature": 0
           }
-        ]
-      }
+        ],
+        "historyContextTokens": 0
+      },
+      "recordContents": true,
+      "exportContents": true,
+      "temperature": 0
     }
   ]
 }

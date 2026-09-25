@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "id": "openrouter-hello-v1",
+  "repetitions": 1,
+  "tasks": [
+    {
+      "id": "hello",
+      "repo": "../../runner/fixtures/repo",
+      "prompts": [
+        "Reply with exactly: Hello world. Remember that greeting for the next message. This is redundant synthetic context for a short compaction integration test; no actions or tools are needed. This is redundant synthetic context for a short compaction integration test; no actions or tools are needed. This is redundant synthetic context for a short compaction integration test; no actions or tools are needed. This is redundant synthetic context for a short compaction integration test; no actions or tools are needed. This is redundant synthetic context for a short compaction integration test; no actions or tools are needed. This is redundant synthetic context for a short compaction integration test; no actions or tools are needed. This is redundant synthetic context for a short compaction integration test; no actions or tools are needed. This is redundant synthetic context for a short compaction integration test; no actions or tools are needed. This is redundant synthetic context for a short compaction integration test; no actions or tools are needed. This is redundant synthetic context for a short compaction integration test; no actions or tools are needed. This is redundant synthetic context for a short compaction integration test; no actions or tools are needed. This is redundant synthetic context for a short compaction integration test; no actions or tools are needed. ",
+        "Repeat the greeting from the previous turn. Reply with only the greeting."
+      ]
+    }
+  ],
+  "conditions": [
+    {
+      "id": "raw",
+      "provider": "openrouter",
+      "model": "moonshotai/kimi-k3",
+      "reasoning": "low",
+      "tools": [],
+      "timeoutSeconds": 180,
+      "compaction": {
+        "enabled": false,
+        "thresholdTokens": 0,
+        "telemetry": true,
+        "failurePolicy": "error",
+        "pipeline": [
+          { "type": "terminal", "enabled": true },
+          { "type": "json", "enabled": true },
+          {
+            "type": "llm",
+            "provider": "openrouter",
+            "model": "openai/gpt-6-luna",
+            "reasoning": "off",
+            "systemPrompt": "Summarize the conversation in one short sentence. Preserve the exact greeting. Omit redundant test instructions.",
+            "maxOutputTokens": 128,
+            "timeoutMs": 60000,
+            "temperature": 0
+          }
+        ],
+        "historyContextTokens": 0
+      },
+      "recordContents": true,
+      "exportContents": true,
+      "temperature": 0
+    },
+    {
+      "id": "incremental",
+      "provider": "openrouter",
+      "model": "moonshotai/kimi-k3",
+      "reasoning": "low",
+      "tools": [],
+      "timeoutSeconds": 180,
+      "compaction": {
+        "enabled": true,
+        "thresholdTokens": 0,
+        "telemetry": true,
+        "failurePolicy": "error",
+        "pipeline": [
+          { "type": "terminal", "enabled": true },
+          { "type": "json", "enabled": true },
+          {
+            "type": "llm",
+            "provider": "openrouter",
+            "model": "openai/gpt-6-luna",
+            "reasoning": "off",
+            "systemPrompt": "Summarize the conversation in one short sentence. Preserve the exact greeting. Omit redundant test instructions.",
+            "maxOutputTokens": 128,
+            "timeoutMs": 60000,
+            "temperature": 0
+          }
+        ],
+        "historyContextTokens": 0
+      },
+      "recordContents": true,
+      "exportContents": true,
+      "temperature": 0
+    }
+  ]
+}

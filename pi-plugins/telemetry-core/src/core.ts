@@ -13,6 +13,7 @@ export interface CoreOptions {
   metadata?: JsonObject;
   redaction?: RedactionOptions;
   maxEventBytes?: number;
+  allowLocalContent?: boolean;
   onError?: (code: string) => void;
 }
 export class TelemetryCore {
@@ -40,7 +41,8 @@ export class TelemetryCore {
         throw new Error("session_mismatch");
       }
       // Snapshot at emission time; producers may reuse or mutate their payload afterwards.
-      const clean = redact(JSON.parse(JSON.stringify(input)) as JsonValue, this.options.redaction);
+      const clean = redact(JSON.parse(JSON.stringify(input)) as JsonValue, { ...this.options.redaction,
+        allowContent: input.content_record === true && this.options.allowLocalContent === true });
       event = {
         ...(clean as unknown as typeof input), schema_version: SCHEMA_VERSION,
         ...(this.metadata ? { run_metadata: this.metadata } : {}),
@@ -61,7 +63,7 @@ export class TelemetryCore {
       this.options.sink.write(event);
       this.sequence++;
       this.health.accepted++;
-      try { this.options.afterWrite?.(structuredClone(event)); } catch { this.report("derived_sink_failed"); }
+      try { if (!event.local_only) this.options.afterWrite?.(structuredClone(event)); } catch { this.report("derived_sink_failed"); }
       return true;
     } catch {
       // Stop after an I/O failure: the last line may be partial; never append behind it.

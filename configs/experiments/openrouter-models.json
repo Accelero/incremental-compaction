@@ -1,0 +1,12 @@
+{
+  "id": "openai/gpt-6-luna",
+  "name": "OpenAI: GPT-6 Luna",
+  "api": "openai-completions",
+  "reasoning": true,
+  "thinkingLevelMap": { "off": "none", "minimal": null, "low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh", "max": "max" },
+  "input": ["text", "image"],
+  "contextWindow": 1050000,
+  "maxTokens": 128000,
+  "cost": { "input": 0.1, "output": 0.5, "cacheRead": 0.01, "cacheWrite": 0.125 },
+  "compat": { "supportsDeveloperRole": false, "thinkingFormat": "openrouter", "sendSessionAffinityHeaders": true }
+}

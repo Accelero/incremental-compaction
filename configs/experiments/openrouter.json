@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "id": "openrouter-kimi-luna-smoke-v1",
+  "repetitions": 1,
+  "tasks": [
+    {
+      "id": "write-file",
+      "repo": "../../runner/fixtures/repo",
+      "prompts": [
+        "Create result.txt containing ORBIT blue and reply OK."
+      ]
+    },
+    {
+      "id": "compact-notes",
+      "repo": "../../runner/fixtures/repo",
+      "prompts": [
+        "Track project ORBIT.",
+        "Project ORBIT is blue. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. ",
+        "Project ORBIT remains blue. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. Synthetic note about project details. ",
+        "Recall the project code and color."
+      ]
+    }
+  ],
+  "conditions": [
+    {
+      "id": "raw",
+      "provider": "openrouter",
+      "model": "moonshotai/kimi-k3",
+      "reasoning": "low",
+      "tools": [
+        "read",
+        "write"
+      ],
+      "timeoutSeconds": 180,
+      "compaction": {
+        "enabled": false,
+        "thresholdTokens": 80,
+        "telemetry": true,
+        "failurePolicy": "retain",
+        "pipeline": [
+          { "type": "terminal", "enabled": true },
+          { "type": "json", "enabled": true },
+          {
+            "type": "llm",
+            "provider": "openrouter",
+            "model": "openai/gpt-6-luna",
+            "reasoning": "off",
+            "systemPrompt": "Summarize the synthetic notes briefly.",
+            "maxOutputTokens": 256,
+            "timeoutMs": 60000,
+            "temperature": 0
+          }
+        ],
+        "historyContextTokens": 0
+      },
+      "recordContents": true,
+      "exportContents": true,
+      "temperature": 0
+    },
+    {
+      "id": "incremental",
+      "provider": "openrouter",
+      "model": "moonshotai/kimi-k3",
+      "reasoning": "low",
+      "tools": [
+        "read",
+        "write"
+      ],
+      "timeoutSeconds": 180,
+      "compaction": {
+        "enabled": true,
+        "thresholdTokens": 80,
+        "telemetry": true,
+        "failurePolicy": "retain",
+        "pipeline": [
+          { "type": "terminal", "enabled": true },
+          { "type": "json", "enabled": true },
+          {
+            "type": "llm",
+            "provider": "openrouter",
+            "model": "openai/gpt-6-luna",
+            "reasoning": "off",
+            "systemPrompt": "Summarize the synthetic notes briefly.",
+            "maxOutputTokens": 256,
+            "timeoutMs": 60000,
+            "temperature": 0
+          }
+        ],
+        "historyContextTokens": 0
+      },
+      "recordContents": true,
+      "exportContents": true,
+      "temperature": 0
+    }
+  ]
+}

@@ -234,7 +234,7 @@ Configuration is read at session initialization. Producers should not alter thes
 
 ## Redaction and failure guarantees
 
-Producers must submit allowlisted telemetry. Do not submit private prompts, raw conversation/tool content, credentials, or environment dumps. Redaction is applied before writing, including to nested payloads and attributes; common sensitive keys are replaced with `"[REDACTED]"`. Numeric or null `input`/`output` fields are retained, while textual/object values under those keys are redacted. String values matching known credential environment values or bearer patterns are also sanitized. See [src/redaction.ts](./src/redaction.ts) for the exact policy. Do not put sensitive data in field names, identifiers, metric names, or paths.
+Producers must submit allowlisted telemetry. By default, do not submit private prompts or raw conversation/tool content. The explicit content-recording mode below is an opt-in exception for authorized benchmark evidence. Never submit credentials or environment dumps. Redaction is applied before writing, including to nested payloads and attributes; common sensitive keys are replaced with `"[REDACTED]"`. Numeric or null `input`/`output` fields are retained, while textual/object values under those keys are redacted. String values matching known credential environment values or bearer patterns are also sanitized. See [src/redaction.ts](./src/redaction.ts) for the exact policy. Do not put sensitive data in field names, identifiers, metric names, or paths.
 
 Writes are synchronous: the producer's bus call incurs validation and disk-write time. There is no asynchronous buffer or backpressure API. Successful appends reach the OS before the listener returns. Default mode syncs during core's shutdown handler; use `--telemetry-fsync` when every event, including later producer shutdown events, must request a sync before returning. The plugin does not promise transactional or exactly-once delivery.
 
@@ -262,3 +262,20 @@ request is not persisted. Absent/disabled core is a no-op; failures remain fail-
 It is not a delivery acknowledgment or a benchmark eligibility gate. The earlier
 statements that no flush protocol or OTEL exporter exists are superseded by this
 addition and the OTLP integration section of README.md.
+
+### Opt-in content records
+
+Two optional envelope booleans are supported: `content_record` marks explicitly
+requested content evidence; `local_only` prevents forwarding to any derived sink.
+Local-only events remain excluded when JSONL is replayed through `OtelExporter`.
+Set `PI_TELEMETRY_RECORD_CONTENTS=1` to permit content fields on content records.
+Without it the normal content redaction applies. Credentials, headers, raw error
+messages, known secret values and common credential patterns are always redacted.
+`PI_TELEMETRY_REDACT_VALUES_FILE` may point to a private JSON string array of extra
+secret values (the runner uses a transient file for imported credentials).
+Content-enabled recordings allow 16 MiB per canonical event; larger events are
+rejected and reported by the existing health mechanism, not truncated.
+
+Pi producers opt into capture with `PI_TELEMETRY_RECORD_CONTENTS=1`, and mark their
+content events local-only unless `PI_TELEMETRY_EXPORT_CONTENTS=1` is also set.
+These are producer policies; core does not interpret message/model semantics.

@@ -13,7 +13,7 @@ test('verification checks both a root/generations and the experiment-item link t
     expect(request.headers.get('Authorization')).toBe('Basic test');
     expect(url.searchParams.has('fromStartTime')).toBe(true);
     if (url.pathname === '/api/public/v2/observations') return Response.json({ data: [
-      { id: rootId, traceId, type: 'AGENT', parentObservationId: null }, { id: 'child', traceId, type: 'GENERATION', parentObservationId: rootId },
+      { id: rootId, traceId, type: 'AGENT', parentObservationId: null }, { id: 'child', traceId, type: 'GENERATION', parentObservationId: rootId, sessionId: 'pi-session' },
     ], meta: {} });
     expect(url.pathname).toBe('/api/public/experiment-items');
     expect(url.searchParams.get('experimentId')).toBe('experiment');
@@ -21,7 +21,7 @@ test('verification checks both a root/generations and the experiment-item link t
   } });
   try {
     await writeJson(join(dir, 'manifest.json'), { tasks: [{ run_id: 'run', manifest: 'task.json' }] });
-    await writeJson(join(dir, 'task.json'), { started_at: new Date().toISOString(), ended_at: new Date().toISOString(), main_calls: 1, metadata: { experiment_id: 'experiment', task_id: 'task' } });
+    await writeJson(join(dir, 'task.json'), { pi_session_id: 'pi-session', started_at: new Date().toISOString(), ended_at: new Date().toISOString(), main_calls: 1, metadata: { experiment_id: 'experiment', task_id: 'task' } });
     const results = await verifyBatch(dir, `http://127.0.0.1:${server.port}`, { Authorization: 'Basic test' });
     expect(results).toHaveLength(1);
   } finally { await server.stop(true); await rm(dir, { recursive: true, force: true }); }

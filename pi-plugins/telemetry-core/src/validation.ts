@@ -1,7 +1,7 @@
 import { SCHEMA_VERSION, type TelemetryEvent } from "./protocol.ts";
 
 const envelopeKeys = new Set([
-  "schema_version", "source", "event_type", "session_id", "correlation", "payload", "metrics",
+  "schema_version", "source", "event_type", "session_id", "correlation", "payload", "metrics", "local_only", "content_record",
 ]);
 function object(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
@@ -28,6 +28,8 @@ function json(value: unknown, seen = new Set<object>(), depth = 0): boolean {
 export function validateEvent(value: unknown): asserts value is TelemetryEvent {
   if (!object(value) || Object.keys(value).some(key => !envelopeKeys.has(key))
     || value.schema_version !== SCHEMA_VERSION || !label(value.source) || !label(value.event_type)
+    || (value.local_only !== undefined && typeof value.local_only !== "boolean")
+    || (value.content_record !== undefined && typeof value.content_record !== "boolean")
     || (value.session_id !== undefined && !label(value.session_id))
     || (value.payload !== undefined && (!object(value.payload) || !json(value.payload)))
     || (value.correlation !== undefined && (!object(value.correlation)

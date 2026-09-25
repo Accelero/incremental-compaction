@@ -6,5 +6,7 @@ export default function piTelemetry(pi: ExtensionAPI) {
     description: "Emit metadata-only Pi telemetry on the shared event bus",
     type: "boolean", default: true,
   });
-  registerTelemetry(pi, { enabled: () => pi.getFlag("pi-telemetry") !== false });
+  registerTelemetry(pi, { enabled: () => pi.getFlag("pi-telemetry") !== false,
+    recordContents: process.env.PI_TELEMETRY_RECORD_CONTENTS === "1",
+    exportContents: process.env.PI_TELEMETRY_EXPORT_CONTENTS === "1" });
 }

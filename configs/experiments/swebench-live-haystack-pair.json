@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "id": "swebench-live-haystack-9608-high-temp0-oneshot",
+  "repetitions": 1,
+  "tasks": [
+    {
+      "id": "deepset-ai__haystack-9608",
+      "repo": "../../artifacts/benchmarks/haystack-9608/repo",
+      "prompts": [
+        "Environment: the preinstalled Haystack test virtualenv is on PATH. Run tests with python -m pytest; do not create another environment or install dependencies.\n\nImplement the following issue in /workspace. Make appropriate code changes, add relevant tests, and verify with existing tests. Do not look up the upstream solution. Finish with a concise summary.\n\nfeat: add `to_dict`/`from_dict` to `StreamingChunk`\n**Is your feature request related to a problem? Please describe.**\nFollow up from https://github.com/deepset-ai/haystack/issues/9543\n\nCurrently, `StreamingChunk` is the only dataclass that does not support serialization and deserialization. This could create a potential failure if this dataclass is used as inputs to breakpoints, which rely on schema utility functions to serialize and deserialize component inputs.\n\nHowever, currently none of our components return StreamingChunks as output so it's unlikely that this will cause issues with the pipeline breakpoints feature. \n\nRelevant discussion: [Comment by @sjrl on PR #9526](https://github.com/deepset-ai/haystack/pull/9526#discussion_r2161037368)\n\n**Solution you'd like**\nAdd proper `to_dict` and `from_dict` methods to StreamingChunk.\n"
+      ]
+    }
+  ],
+  "conditions": [
+    {
+      "id": "incremental",
+      "provider": "openrouter",
+      "model": "moonshotai/kimi-k3",
+      "reasoning": "high",
+      "tools": [
+        "read",
+        "bash",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "timeoutSeconds": 1800,
+      "compaction": {
+        "enabled": true,
+        "thresholdTokens": 0,
+        "telemetry": true,
+        "failurePolicy": "retain",
+        "pipeline": [
+          { "type": "terminal", "enabled": true },
+          { "type": "json", "enabled": true },
+          {
+            "type": "llm",
+            "provider": "openrouter",
+            "model": "openai/gpt-6-luna",
+            "reasoning": "off",
+            "systemPrompt": "Compress this software-development history faithfully. Preserve exact code, file paths, errors, test results, pending actions, and the user request needed to continue fixing the repository.",
+            "maxOutputTokens": 4096,
+            "timeoutMs": 90000,
+            "temperature": 0
+          }
+        ],
+        "historyContextTokens": 0
+      },
+      "recordContents": true,
+      "exportContents": true,
+      "nativeCompaction": false,
+      "temperature": 0
+    },
+    {
+      "id": "raw",
+      "provider": "openrouter",
+      "model": "moonshotai/kimi-k3",
+      "reasoning": "high",
+      "tools": [
+        "read",
+        "bash",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "timeoutSeconds": 1800,
+      "compaction": {
+        "enabled": false,
+        "thresholdTokens": 0,
+        "telemetry": true,
+        "failurePolicy": "retain",
+        "pipeline": [
+          { "type": "terminal", "enabled": true },
+          { "type": "json", "enabled": true },
+          {
+            "type": "llm",
+            "provider": "openrouter",
+            "model": "openai/gpt-6-luna",
+            "reasoning": "off",
+            "systemPrompt": "Compress this software-development history faithfully. Preserve exact code, file paths, errors, test results, pending actions, and the user request needed to continue fixing the repository.",
+            "maxOutputTokens": 4096,
+            "timeoutMs": 90000,
+            "temperature": 0
+          }
+        ],
+        "historyContextTokens": 0
+      },
+      "recordContents": true,
+      "exportContents": true,
+      "nativeCompaction": false,
+      "temperature": 0
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Pi telemetry adapter
 
-A standalone, metadata-only vanilla Pi extension targeting **Pi 0.86.1**.
+A standalone, metadata-only-by-default vanilla Pi extension targeting **Pi 0.86.1**.
 It emits producer events through `pi.events` on `experiment:telemetry:v1`.
 It does not open files, write session entries, change messages, intercept tools,
 or implement a telemetry sink. Load `telemetry-core` first to record events.
@@ -71,7 +71,8 @@ benchmark milestones in [PLAN.md](../../PLAN.md).
 | `agent_start`, `agent_end`, `agent_settled` | `agent.started`, `agent.ended`, `agent.settled` |
 | `turn_start`, `turn_end` | `turn.started`, `turn.completed`; count turns independently of tools |
 | `context` | `context.sampled`; Pi token estimate, window, fraction, message count, model-call correlation |
-| `message_start/update/end` | `model_call.started`, at most one `model_call.first_token`, one `model_call.completed` per assistant end |
+| `before_provider_request` | `model_call.started`; start request timing independently of content recording |
+| `message_start/update/end` | Reserve call identity, at most one `model_call.first_token`, one `model_call.completed` per assistant end |
 | `tool_execution_start/update/end` | `tool_call.started/completed`; native ID, elapsed time, update count, byte sizes, `is_error` |
 | `tool_result` | `tool_call.result`; distinct observation, not another completed tool |
 | `session_before_compact/compact/compact_failed` | `compaction.started/completed/failed`, reason, retry flag, estimates, elapsed time, summarizer usage |
@@ -84,7 +85,7 @@ with missing keys or replaced by derived values. `provider_usage_raw` is always
 Core applies redaction before persistence. Non-JSON source objects cannot be
 recorded losslessly and produce `invalid_source_usage` without throwing into Pi.
 
-`usage_normalized` is a separate projection from the shared `pi-usage/v1` mapping,
+`usage_normalized` is a separate projection from the shared `pi-usage/v2` mapping,
 qualified against the public usage fields in Pi 0.86.1. `pi_version` records the
 runtime source version. Unknown versions preserve evidence and leave normalization
 unavailable. Missing normalized fields stay `null`; known zero remains zero.
@@ -100,11 +101,14 @@ invalid subsets retain source evidence while making normalization unavailable.
 A failed request's initialized all-zero Pi report is retained as source evidence,
 but its normalized usage is unavailable because provider reporting is unverified.
 
-A main call starts at `context`, falling back to `message_start` if necessary.
-Latency uses a monotonic clock. First-token time ends at the first nonempty text,
-thinking, or tool-call delta, and records the start hook explicitly. This includes
-local work after the context hook; it is not transport-only latency. A message-end
-without a start is recorded with unknown timing. Streaming snapshots are never
+A main call reserves its identity at `context` (or `message_start`) but starts
+its timer and emits `model_call.started` only at `before_provider_request`, after
+context preparation and auxiliary compression. This applies with content recording
+enabled or disabled. Latency uses a monotonic clock and ends at assistant
+`message_end`; first-token time ends at the first nonempty text, thinking, or
+tool-call delta. These are provider-hook timings, including SDK/stream processing,
+not measurements at the network socket. Without the provider hook, timing stays
+unknown. Streaming snapshots are never
 emitted. Error, aborted, deferred, and pending stop reasons are distinguished from
 completed outputs. Call indices count observed logical calls, not HTTP attempts.
 
@@ -142,3 +146,5 @@ and assistant output. It checks
 exact usage without credentials, network requests, or user configuration. An additional test runs the installed `pi` command with explicit extension paths,
 an offline fake provider and isolated configuration. Test temporary files are removed. This is not live-provider calibration, full G3
 benchmark qualification, or an empirical performance claim.
+
+Opt-in content capture uses `PI_TELEMETRY_RECORD_CONTENTS=1` with the updated telemetry-core. Main request bodies, replies and tool results are separate correlated `content_record` events. They are local-only unless `PI_TELEMETRY_EXPORT_CONTENTS=1` is also set. Credential redaction remains mandatory. See the [telemetry interface](../telemetry-core/INTERFACE.md#opt-in-content-records) and [benchmark guide](../../docker/README.md#request-and-response-content-recording).

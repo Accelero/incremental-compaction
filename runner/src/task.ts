@@ -36,6 +36,7 @@ export async function executeTask(input: TaskInput, workspace: string, output: s
   for (const dir of ['runner', 'shared', 'pi-plugins']) for (const [name, hash] of Object.entries(await hashes(join(root, dir)))) runtimeHashes[`${dir}/${name}`] = hash;
   input.metadata = { ...input.metadata, runtime_code_hash: digest(JSON.stringify(runtimeHashes)) };
   await writeJson(join(temp, 'metadata.json'), input.metadata);
+  await writeJson(join(temp, 'redaction-values.json'), secrets);
   const startedAt = new Date().toISOString();
   await writeJson(join(output, 'manifest.json'), { version: 1, run_id: input.runId, status: 'running', started_at: startedAt });
   const headers = JSON.parse(process.env.PI_TELEMETRY_OTEL_HEADERS ?? '{}') as Record<string, string>;
@@ -49,6 +50,7 @@ export async function executeTask(input: TaskInput, workspace: string, output: s
   producer.emit({ event_type: 'task.started', payload: { prompt_sha256: promptHash, started_at: startedAt } });
   const args = ['--offline', '--no-extensions', '--no-skills', '--no-context-files', '--no-prompt-templates', '--no-themes',
     ...(input.condition.tools.length ? ['--tools', input.condition.tools.join(',')] : ['--no-tools']),
+    ...(input.condition.temperature !== undefined ? ['-e', join(root, 'runner/src/sampling.ts')] : []),
     ...['telemetry-core', 'pi-telemetry', 'incremental-compaction'].flatMap(p => ['-e', join(root, 'pi-plugins', p, 'index.ts')]),
     ...(input.condition.fixture ? ['-e', join(root, 'runner/fixtures/provider.ts')] : []),
     '--provider', input.condition.provider, '--model', input.condition.model, '--thinking', input.condition.reasoning,
@@ -61,7 +63,11 @@ export async function executeTask(input: TaskInput, workspace: string, output: s
   let notifySettled: (() => void) | undefined;
   const child = spawn(process.env.PI_BIN ?? join(root, 'node_modules/.bin/pi'), args, { cwd: workspace, detached: true,
     env: { ...process.env, HOME: temp, PI_CODING_AGENT_DIR: agent, PI_TELEMETRY_DISABLED: '0',
-      PI_TELEMETRY_METADATA_FILE: join(temp, 'metadata.json'), PI_TELEMETRY_OTEL_PROJECTION: join(root, 'shared/otel/pi-langfuse.ts') },
+      PI_EXPERIMENT_TEMPERATURE: input.condition.temperature === undefined ? '' : String(input.condition.temperature),
+      PI_TELEMETRY_METADATA_FILE: join(temp, 'metadata.json'),
+      PI_TELEMETRY_REDACT_VALUES_FILE: join(temp, 'redaction-values.json'),
+      PI_TELEMETRY_RECORD_CONTENTS: input.condition.recordContents ? '1' : '0',
+      PI_TELEMETRY_EXPORT_CONTENTS: input.condition.exportContents ? '1' : '0', PI_TELEMETRY_OTEL_PROJECTION: join(root, 'shared/otel/pi-langfuse.ts') },
     stdio: ['pipe', 'pipe', 'pipe'] });
   const exit = new Promise<number | null>(resolve => {
     child.once('error', () => resolve(-1)); child.once('exit', code => resolve(code));
@@ -126,6 +132,7 @@ export async function executeTask(input: TaskInput, workspace: string, output: s
       telemetry_status: telemetryStatus, main_calls: mainCalls, exit_code: exitCode } });
     core.flush(); await exporter?.flush();
     const manifest = { version: 1, run_id: input.runId, metadata: input.metadata, status, evaluation: null, telemetry_status: telemetryStatus,
+      pi_session_id: events.find(e => e.source !== 'benchmark-runner')?.session_id ?? null,
       usage_validation_scope: 'pi_usage_fields', benchmark_eligible: null,
       started_at: startedAt, ended_at: new Date().toISOString(), exit_code: exitCode, main_calls: mainCalls,
       capsule_count: events.filter(e => e.event_type === 'incremental.capsule.created').length,

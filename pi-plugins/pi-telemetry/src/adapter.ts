@@ -2,9 +2,12 @@ import { VERSION, type ExtensionAPI, type ExtensionContext } from "@earendil-wor
 import { jsonBytes, usagePayload } from "./measurements.ts";
 import { flushTelemetry, createTelemetryProducer, type JsonObject } from "@incremental-compaction/telemetry-core/protocol";
 import type { Correlation, EventType } from "./protocol.ts";
+import { describeProviderError } from "@incremental-compaction/usage/errors";
 
 export interface TelemetryOptions {
   enabled?: boolean | (() => boolean);
+  recordContents?: boolean;
+  exportContents?: boolean;
   /** Monotonic milliseconds. Injectable for deterministic contract tests. */
   now?: () => number;
   id?: () => string;
@@ -28,7 +31,7 @@ export function registerTelemetry(pi: ExtensionAPI, options: TelemetryOptions = 
   const safe = <E>(fn: (event: E, ctx: ExtensionContext) => void) => (event: E, ctx: ExtensionContext): void => {
     try { if (enabled()) fn(event, ctx); } catch { /* fail open */ }
   };
-  function emit(type: EventType, payload: JsonObject, extra: Partial<Correlation> = {}) {
+  function emit(type: EventType, payload: JsonObject, extra: Partial<Correlation> = {}, localOnly = false) {
     if (!correlation) return;
     const { session_id, ...ids } = { ...correlation, ...extra };
     const operation_id = ids.tool_call_id ?? ids.compaction_id ?? ids.model_call_id ?? ids.turn_id ?? ids.agent_id ?? session_id;
@@ -37,12 +40,12 @@ export function registerTelemetry(pi: ExtensionAPI, options: TelemetryOptions = 
     for (const [key, value] of Object.entries(ids)) {
       if (value !== undefined) related[key] = value;
     }
-    producer.emit({ event_type: type, session_id, correlation: related, payload });
+    producer.emit({ event_type: type, session_id, correlation: related, payload,
+      ...(localOnly ? { content_record: true, local_only: !options.exportContents } : {}) });
   }
-  function startCall(startHook: string | null) {
-    call = { id: id(), index: ++callIndex, started: startHook ? now() : null, first: null, startHook };
+  function prepareCall() {
+    call = { id: id(), index: ++callIndex, started: null, first: null, startHook: null };
     lastCallId = call.id;
-    emit("model_call.started", { role: "main", call_index: call.index, start_hook: startHook }, { model_call_id: call.id });
     return call;
   }
   function context(ctx: ExtensionContext) {
@@ -91,11 +94,23 @@ export function registerTelemetry(pi: ExtensionAPI, options: TelemetryOptions = 
     if (correlation) delete correlation.turn_id;
   }));
   pi.on("context", safe((event, ctx) => {
-    const current = call ?? startCall("context");
+    const current = call ?? prepareCall();
     emit("context.sampled", { ...context(ctx), message_count: event.messages.length, phase: "before_call" }, { model_call_id: current.id });
   }));
   pi.on("message_start", safe(event => {
-    if (event.message.role === "assistant" && !call) startCall("message_start");
+    if (event.message.role === "assistant" && !call) prepareCall();
+  }));
+  pi.on("before_provider_request", safe(event => {
+    const current = call ?? prepareCall();
+    if (current.started === null) {
+      current.started = now();
+      current.startHook = "before_provider_request";
+      emit("model_call.started", { role: "main", call_index: current.index, start_hook: current.startHook }, { model_call_id: current.id });
+    }
+    if (!options.recordContents) return;
+    emit("model_call.request_content", { role: "main", call_index: current.index,
+      capture_stage: "before_provider_request", redaction_applied: true,
+      body: JSON.parse(JSON.stringify(event.payload)) as JsonObject }, { model_call_id: current.id }, true);
   }));
   pi.on("message_update", safe(event => {
     const update = event.assistantMessageEvent;
@@ -112,8 +127,10 @@ export function registerTelemetry(pi: ExtensionAPI, options: TelemetryOptions = 
   pi.on("message_end", safe(event => {
     const message = event.message;
     if (message.role !== "assistant") return;
-    const current = call ?? startCall(null);
+    const current = call ?? prepareCall();
     call = undefined;
+    if (options.recordContents) emit("model_call.response_content", { role: "main", call_index: current.index,
+      redaction_applied: true, body: JSON.parse(JSON.stringify(message)) as JsonObject }, { model_call_id: current.id }, true);
     emit("model_call.completed", {
       role: "main", call_index: current.index, provider: message.provider, model: message.model,
       stop_reason: message.stopReason,
@@ -122,6 +139,7 @@ export function registerTelemetry(pi: ExtensionAPI, options: TelemetryOptions = 
       time_to_first_token_ms: current.first === null || current.started === null ? null : current.first - current.started,
       ...usagePayload(message.usage, VERSION, ["stop", "length", "toolUse"].includes(message.stopReason)),
       provider_request_attempt_count: null,
+      ...(["error", "aborted"].includes(message.stopReason) ? { provider_error: describeProviderError(message.errorMessage) } : {}),
     }, { model_call_id: current.id });
   }));
   pi.on("tool_execution_start", safe(event => {
@@ -136,6 +154,8 @@ export function registerTelemetry(pi: ExtensionAPI, options: TelemetryOptions = 
   pi.on("tool_execution_end", safe(event => {
     const tool = tools.get(event.toolCallId);
     tools.delete(event.toolCallId);
+    if (options.recordContents) emit("tool_call.result_content", { tool_name: event.toolName, redaction_applied: true,
+      body: JSON.parse(JSON.stringify(event.result)) as JsonObject }, { tool_call_id: event.toolCallId, model_call_id: tool?.modelCallId }, true);
     emit("tool_call.completed", {
       tool_name: event.toolName, is_error: event.isError,
       duration_ms: tool ? now() - tool.started : null,

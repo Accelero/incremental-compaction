@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "id": "swebench-live-falcon-2498-source-faithful",
+  "repetitions": 1,
+  "tasks": [
+    {
+      "id": "falconry__falcon-2498",
+      "repo": "../../artifacts/benchmarks/falcon-2498/repo",
+      "prompts": [
+        "Fix the following issue in /workspace. Implement the change, add relevant tests and documentation, and verify it with the existing tests. Do not look up the upstream solution. Finish with a concise summary.\n\nWebSocket sinks\nIt seems that using sinks to match a WebSocket request is currently undocumented, and it leads to sloppy behaviour/mismatched typing, although it surprisingly works, in a sense. But the sink then receives a `ws` object instead of `resp`, so a sink method that is unaware of the possibility will likely just error out when trying to set unexpected attributes on `ws`.\r\n\r\nA decision is needed how we want this to work, and what can be considered a fix, and not a breaking change.\r\nOTOH, we have clearly documented the sink callable in `add_sink()` as taking `req` and `resp` parameters, so I think we can afford some redesign here. Alternatively, we could add a flag governing this behaviour.\r\n\r\nOne way to architect this is to add a `ws` parameter along the lines of [`App.add_error_handler()`](https://falcon.readthedocs.io/en/stable/api/app.html#falcon.asgi.App.add_error_handler). However, sinks can accept arbitrary `**kwargs`...\n"
+      ]
+    }
+  ],
+  "conditions": [
+    {
+      "id": "incremental",
+      "provider": "openrouter",
+      "model": "moonshotai/kimi-k3",
+      "reasoning": "low",
+      "tools": [
+        "read",
+        "bash",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "timeoutSeconds": 1800,
+      "compaction": {
+        "enabled": true,
+        "thresholdTokens": 0,
+        "telemetry": true,
+        "failurePolicy": "retain",
+        "pipeline": [
+          { "type": "terminal", "enabled": true },
+          { "type": "json", "enabled": true },
+          {
+            "type": "llm",
+            "provider": "openrouter",
+            "model": "openai/gpt-6-luna",
+            "reasoning": "off",
+            "systemPrompt": "Compress this software-development history faithfully. Preserve exact code, file paths, errors, test results, pending actions, and the user request needed to continue fixing the repository.",
+            "maxOutputTokens": 4096,
+            "timeoutMs": 90000,
+            "temperature": 0
+          }
+        ],
+        "historyContextTokens": 0
+      },
+      "recordContents": true,
+      "exportContents": true,
+      "nativeCompaction": false,
+      "temperature": 0
+    },
+    {
+      "id": "raw",
+      "provider": "openrouter",
+      "model": "moonshotai/kimi-k3",
+      "reasoning": "low",
+      "tools": [
+        "read",
+        "bash",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "timeoutSeconds": 1800,
+      "compaction": {
+        "enabled": false,
+        "thresholdTokens": 0,
+        "telemetry": true,
+        "failurePolicy": "retain",
+        "pipeline": [
+          { "type": "terminal", "enabled": true },
+          { "type": "json", "enabled": true },
+          {
+            "type": "llm",
+            "provider": "openrouter",
+            "model": "openai/gpt-6-luna",
+            "reasoning": "off",
+            "systemPrompt": "Compress this software-development history faithfully. Preserve exact code, file paths, errors, test results, pending actions, and the user request needed to continue fixing the repository.",
+            "maxOutputTokens": 4096,
+            "timeoutMs": 90000,
+            "temperature": 0
+          }
+        ],
+        "historyContextTokens": 0
+      },
+      "recordContents": true,
+      "exportContents": true,
+      "nativeCompaction": false,
+      "temperature": 0
+    }
+  ]
+}

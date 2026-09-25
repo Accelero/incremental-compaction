@@ -71,14 +71,17 @@ export default function telemetryCore(pi: ExtensionAPI) {
         catch { report("otel_initialization_failed"); }
       }
       core = new TelemetryCore({
+        allowLocalContent: process.env.PI_TELEMETRY_RECORD_CONTENTS === "1",
+        maxEventBytes: process.env.PI_TELEMETRY_RECORD_CONTENTS === "1" ? 16 * 1024 * 1024 : undefined,
         sessionId, runId, recordingId,
         metadata: process.env.PI_TELEMETRY_METADATA_FILE ? JSON.parse(readFileSync(process.env.PI_TELEMETRY_METADATA_FILE, "utf8")) as JsonObject : undefined,
         afterWrite: event => exporter?.enqueue(event),
         sink: new JsonlSink(outputPath, pi.getFlag("telemetry-fsync") === true),
         redaction: {
           keys: (process.env.PI_TELEMETRY_REDACT_KEYS ?? "").split(",").filter(Boolean),
-          values: Object.entries(process.env)
+          values: [...Object.entries(process.env)
             .flatMap(([key, value]) => /(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL)/i.test(key) && value ? [value] : []),
+            ...(process.env.PI_TELEMETRY_REDACT_VALUES_FILE ? JSON.parse(readFileSync(process.env.PI_TELEMETRY_REDACT_VALUES_FILE, "utf8")) as string[] : [])],
         },
         onError: report,
       });

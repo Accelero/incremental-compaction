@@ -61,6 +61,53 @@ credential-refresh coordination are not implemented.
 
 ## Define a suite and vary parameters
 
+### OpenRouter: Kimi K3 with GPT-6 Luna compaction
+
+From the repository root, using Bun 1.4.2:
+
+```sh
+bun run experiments:openrouter:setup
+# Edit docker/.secrets/provider.env and set OPENROUTER_API_KEY to your key.
+bun run experiments:openrouter
+```
+
+The dedicated [suite](../configs/experiments/openrouter.json) runs both raw and
+incremental conditions using `openrouter/moonshotai/kimi-k3` with `low` reasoning.
+Compaction uses `openrouter/openai/gpt-6-luna` with reasoning `off`, a 256-token
+output cap, and a 60-second timeout. This is a small live smoke suite with an
+80-token compaction threshold, not a production benchmark configuration.
+
+Setup preserves existing credentials and model definitions. It adds Luna to
+`docker/.secrets/pi/models.json`, because Pi 0.86.1's bundled catalog lacks it.
+Compose loads `OPENROUTER_API_KEY` from the ignored `provider.env`; each task
+copies the custom model configuration into its fresh Pi home. No Pi/OpenAI login
+or image rebuild is needed. Both models use the OpenRouter account and incur real
+usage charges. Keep the key in the ignored file, never in suite JSON or commands.
+
+The [Luna definition](../configs/experiments/openrouter-models.json) maps `off` to
+OpenRouter's `reasoning.effort: "none"`; it does not merely hide reasoning text.
+Model metadata and base prices were checked against the
+[OpenRouter model catalog](https://openrouter.ai/api/v1/models) on 2026-09-23.
+Prices are informational Pi metadata; tiered/provider pricing still requires
+analysis and is not an authoritative cost calculation.
+
+For a two-request greeting test per condition:
+
+```sh
+docker compose --env-file docker/.env -f docker/compose.yml build pi-agent
+bun run experiments:run configs/experiments/openrouter-hello.json
+```
+
+This suite disables tools and uses `thresholdTokens: 0` and
+`historyContextTokens: 0`. Each new tail is compressed before sending it, including
+request one's initial prompt. Verify two successful `model_call.completed` events
+per condition, two auxiliary completions and two capsule creations in the
+incremental condition, and outgoing `incremental.request_context` capsule counts
+of `[1, 2]` (raw: `[0, 0]`). Failed compaction does not qualify as a successful
+integration test even if Pi continues. The keyless request-loop contract test also
+exercises actual tool calls within one user turn and checks the serialized HTTP
+message prefix remains unchanged across three main requests.
+
 Start from [smoke.json](../configs/experiments/smoke.json) or
 [luna.json](../configs/experiments/luna.json). A suite has a stable `id`, a
 `repetitions` count, `tasks`, and `conditions`. Each task has:
@@ -94,7 +141,7 @@ to every span, as required by Langfuse's direct-OTEL experiment ingestion.
 Open **Experiments** in Langfuse to compare conditions and open an item to inspect
 its trace. Batch, condition, replicate, model, reasoning, threshold, pipeline settings,
 prompt hashes, image ID and runtime code hash are included as filterable metadata.
-The batch ID is also the Langfuse session ID. No evaluation scores are invented:
+Each native Pi session is a Langfuse session; the batch ID remains metadata. No evaluation scores are invented:
 `evaluation` and benchmark eligibility remain unset until a benchmark/evaluator is
 chosen. A task marked `completed` means Pi finished normally, not that the benchmark
 problem was solved.
@@ -206,3 +253,44 @@ Sources: [Langfuse Compose deployment](https://langfuse.com/self-hosting/deploym
 [OTEL attributes and authentication](https://langfuse.com/integrations/native/opentelemetry),
 [experiment attributes](https://langfuse.com/integrations/native/opentelemetry/experiments),
 [public API](https://api.reference.langfuse.com/).
+
+## Request and response content recording
+
+Benchmark conditions now explicitly set `recordContents: true` and
+`exportContents: true`, enabling content in both local JSONL and Langfuse.
+Canonical `output/telemetry/.../events.*.jsonl` files record:
+
+- `model_call.request_content`: main provider request body after compaction.
+- `model_call.response_content`: Pi's returned assistant message.
+- `incremental.aux_call.request_content` and `.response_content`: compression
+  requests (including reference/target markers) and replies.
+- `tool_call.result_content`: tool results, including those compressed afterward.
+
+Each event includes the call/tool correlation IDs, `content_record: true`, a
+`redaction_applied` marker and `payload.body`. Requests are snapshots from Pi's
+public provider-payload hooks; no HTTP authentication headers are captured.
+Response bodies are Pi-normalized messages. Providers that bypass public payload
+hooks (including the deterministic smoke fixture) cannot supply wire-body evidence.
+
+Files remain Git-ignored and mode 0600. Known secrets, credential fields and common
+credential patterns are removed; ordinary benchmark content is retained. Raw Pi
+stream/session artifacts remain redacted as before. Recording does not reconstruct
+content omitted from earlier runs. It does not guarantee arbitrary secret formats
+can be detected, so use isolated public benchmark workspaces.
+
+To also view sanitized content in Langfuse, set `exportContents: true` on the
+condition. Content appears in linked input/output observations under each model
+call or tool, without duplicating token usage. The switch requires
+`recordContents: true`; otherwise suite validation fails. Local-only content is
+excluded from live OTEL and replay. Leave both options absent/false for the normal
+metadata-only behavior. For direct Pi use, the equivalent environment variables
+are `PI_TELEMETRY_RECORD_CONTENTS=1` and `PI_TELEMETRY_EXPORT_CONTENTS=1`.
+
+Experiment conditions support optional `temperature` (0–2). The runner loads a
+sampling extension before telemetry to set this field on each main provider
+payload, independently of compaction. LLM compaction pipeline blocks separately
+support `temperature`, passed through Pi's stream options. All experiment configurations request 0 for both; the suite parser also defaults
+omitted main and auxiliary temperatures to 0. Explicit overrides remain supported.
+Standalone Pi/plugin usage outside the runner preserves provider defaults on omission. Recorded request contents
+show the value sent; `temperature_requested` metadata is not confirmation that a
+provider honored it. In particular, Luna does not advertise temperature support.

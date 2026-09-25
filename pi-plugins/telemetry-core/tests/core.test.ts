@@ -147,3 +147,16 @@ test('run metadata is snapshotted and redacted without allowing producers to for
   expect(sink.events[0].run_metadata).toEqual({ experiment_id: 'experiment', secret: '[REDACTED]' });
   expect(core.record({ schema_version: '1.0.0', source: 'plugin', event_type: 'custom', run_metadata: { experiment_id: 'forged' } })).toBe(false);
 });
+
+test("opt-in content records preserve messages but redact credentials and never export local records", () => {
+  const forwarded: unknown[] = [];
+  const { core, sink } = setup({ allowLocalContent: true, redaction: { values: ["known-secret"] }, afterWrite: e => forwarded.push(e) });
+  const event = { ...sample(), content_record: true, local_only: true, payload: { body: { messages: [{ role: "user", content: "hello known-secret" }], headers: { Authorization: "Basic abc" }, api_key: "hidden", errorMessage: "private failure", text: "Bearer other-secret" } } };
+  expect(core.record(event)).toBe(true);
+  expect(sink.events[0].payload).toMatchObject({ body: { messages: [{ content: "hello [REDACTED]" }], headers: "[REDACTED]", api_key: "[REDACTED]", errorMessage: "[REDACTED]", text: "Bearer [REDACTED]" } });
+  expect(forwarded).toEqual([]);
+  expect(core.record({ ...event, local_only: false })).toBe(true);
+  expect(forwarded).toHaveLength(1);
+  const disabled = setup(); disabled.core.record(event);
+  expect(disabled.sink.events[0].payload).toMatchObject({ body: { messages: "[REDACTED]" } });
+});

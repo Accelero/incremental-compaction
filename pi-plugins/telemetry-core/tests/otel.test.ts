@@ -36,3 +36,12 @@ test("JSONL failure never exports; exporter failures never invalidate canonical 
   expect(sink.events).toHaveLength(10);
   expect(exporter.health.failed + exporter.health.dropped).toBe(10);
 });
+
+test("replay cannot export a local-only content record", async () => {
+  const sink = new MemorySink();
+  const exporter = new OtelExporter({ endpoint: "http://127.0.0.1:1/v1/traces", timeoutMs: 20 });
+  const core = new TelemetryCore({ sessionId: "s", runId: "r", recordingId: "c", sink, allowLocalContent: true });
+  core.record({ schema_version: "1.0.0", source: "test", event_type: "test.content", local_only: true, content_record: true, payload: { body: { content: "LOCAL ONLY" } } });
+  exporter.enqueue(sink.events[0]); await exporter.flush();
+  expect(exporter.health).toEqual({ exported: 0, failed: 0, dropped: 0 });
+});

@@ -22,3 +22,49 @@ test('unknown reasoning stays absent in export and root identity is stable throu
   const finish = projectEvent({ ...event, event_type: 'task.completed', payload: { started_at: '2026-09-21T00:00:00.000Z', status: 'timed_out' } });
   expect(start.spanId).toBe(finish.spanId); expect(finish.parentSpanId).toBeUndefined(); expect(finish.status?.code).toBe(2);
 });
+
+test('safe provider failures appear in Langfuse status and metadata', () => {
+  const span = projectEvent({ ...event, payload: { stop_reason: 'error', provider_error: { http_status: 402, category: 'payment_required', summary: 'Provider requires credits or payment.' } } });
+  expect(span.status).toEqual({ code: 2, message: 'Provider requires credits or payment.' });
+  expect(span.attributes.find(a => a.key === 'langfuse.observation.metadata.provider_error')?.value.stringValue).toContain('402');
+});
+
+test('content records become linked input/output observations without duplicated usage', () => {
+  const completed = { ...event, correlation: { model_call_id: 'call' } };
+  const generation = projectEvent(completed);
+  const request = projectEvent({ ...completed, event_id: 'request', event_type: 'model_call.request_content', content_record: true, payload: { body: { messages: [{ role: 'user', content: 'hello' }] } } });
+  expect(request.parentSpanId).toBe(generation.spanId);
+  expect(request.attributes.find(a => a.key === 'langfuse.observation.input')?.value.stringValue).toContain('hello');
+  expect(request.attributes.some(a => a.key === 'langfuse.observation.usage_details')).toBe(false);
+  expect(request.attributes.find(a => a.key === 'langfuse.observation.type')?.value.stringValue).toBe('event');
+});
+
+test('native Pi sessions group traces while batch remains metadata', () => {
+  const attr = (value: CanonicalEvent, key: string) => projectEvent(value).attributes.find(a => a.key === key)?.value.stringValue;
+  expect(attr(event, 'langfuse.session.id')).toBe('session');
+  expect(attr({ ...event, session_id: 'second-session', run_id: 'second-run' }, 'langfuse.session.id')).toBe('second-session');
+  expect(attr(event, 'langfuse.trace.metadata.batch_id')).toBe('batch');
+  for (const event_type of ['task.started', 'task.completed']) {
+    expect(attr({ ...event, source: 'benchmark-runner', session_id: 'run', event_type, payload: { started_at: event.wall_time } }, 'langfuse.session.id')).toBeUndefined();
+  }
+});
+
+test('main and auxiliary generations export Pi costs once, including replay of old evidence', () => {
+  const estimate = { source: 'pi_model_pricing', currency: 'USD', estimated: true,
+    details: { input: 0.1, output: 0.2, input_cache_read: 0.03, input_cache_write: 0.04, total: 0.37 } };
+  for (const event_type of ['model_call.completed', 'incremental.aux_call.completed']) {
+    const span = projectEvent({ ...event, event_type, payload: { ...event.payload, cost_estimate: estimate } });
+    expect(JSON.parse(span.attributes.find(a => a.key === 'langfuse.observation.cost_details')?.value.stringValue ?? '{}')).toEqual(estimate.details);
+    expect(span.attributes.find(a => a.key === 'langfuse.observation.metadata.cost_estimated')?.value.stringValue).toBe('true');
+  }
+  const usage = { input: 10, output: 8, reasoning: 3, cacheRead: 4, cacheWrite: 2, totalTokens: 24,
+    cost: { input: 0.1, output: 0.2, cacheRead: 0.03, cacheWrite: 0.04, total: 0.37 } };
+  for (const field of ['pi_usage', 'usage_reported']) {
+    const span = projectEvent({ ...event, payload: { pi_version: '0.86.1', [field]: usage } });
+    expect(JSON.parse(span.attributes.find(a => a.key === 'langfuse.observation.cost_details')?.value.stringValue ?? '{}')).toEqual(estimate.details);
+  }
+  for (const event_type of ['model_call.request_content', 'model_call.response_content', 'tool_call.completed']) {
+    expect(projectEvent({ ...event, event_type, payload: { cost_estimate: estimate } }).attributes.some(a => a.key === 'langfuse.observation.cost_details')).toBe(false);
+  }
+  expect(projectEvent(event).attributes.some(a => a.key === 'langfuse.observation.cost_details')).toBe(false);
+});

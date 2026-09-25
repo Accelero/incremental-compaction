@@ -3,5 +3,5 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { "./pi": "./pi.ts" }
+  "exports": { "./pi": "./pi.ts", "./errors": "./errors.ts" }
 }

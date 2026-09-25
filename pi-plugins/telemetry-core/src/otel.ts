@@ -37,6 +37,7 @@ export class OtelExporter {
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new Error("invalid_otel_endpoint");
   }
   enqueue(event: CanonicalEvent) {
+    if (event.local_only) return;
     if (this.queue.length >= (this.options.maxQueue ?? 256)) {
       this.health.dropped++; this.report("otel_queue_full"); return;
     }
