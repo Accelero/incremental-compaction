@@ -2,6 +2,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFile, mkdir, realpath } from 'node:fs/promises';
 import { resolve, dirname, join } from 'node:path';
+import { modelCache } from './model-cache.ts';
 import { parseSuite } from './config.ts';
 import { copyWorkspace, writeJson, hashes, digest } from './artifacts.ts';
 import type { TaskInput } from './task.ts';
@@ -19,6 +20,7 @@ export async function runSuite(file: string, outputBase: string, local = false) 
     imageRevision = inspected[0].Config.Labels?.['org.opencontainers.image.revision'] ?? null;
     if (imageRevision === 'unknown') imageRevision = null;
   }
+  const cache = local ? null : await modelCache(root);
   const batchId = `batch-${randomUUID()}`;
   const batchDir = join(resolve(outputBase), batchId); await mkdir(batchDir, { recursive: true, mode: 0o700 });
   const codeVersion = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
@@ -33,7 +35,7 @@ export async function runSuite(file: string, outputBase: string, local = false) 
   const onCancel = () => { cancelled = true; };
   process.on('SIGINT', onCancel); process.on('SIGTERM', onCancel);
   const save = () => writeJson(join(batchDir, 'manifest.json'), { version: 1, batch_id: batchId, suite_id: suite.id, code_version: codeVersion,
-    suite_sha256: digest(JSON.stringify(suite)), source_hashes: sourceHashes, code_dirty: dirty, status: cancelled ? 'cancelled' : phase, tasks: records });
+    suite_sha256: digest(JSON.stringify(suite)), source_hashes: sourceHashes, code_dirty: dirty, model_cache: cache ? { enabled: true, directory: cache.directory } : { enabled: false }, status: cancelled ? 'cancelled' : phase, tasks: records });
   await save();
   try {
     for (const condition of suite.conditions) for (let replicate = 1; replicate <= suite.repetitions; replicate++) {
@@ -49,6 +51,7 @@ export async function runSuite(file: string, outputBase: string, local = false) 
         const input: TaskInput = { task, condition, runId, metadata: {
           experiment_id: experimentId, experiment_name: `${suite.id}/${condition.id}/r${replicate}/${batchId.slice(-8)}`,
           dataset_id: suite.id, task_id: task.id, batch_id: batchId, condition_id: condition.id, replicate,
+          model_cache_enabled: cache !== null, model_cache_policy: cache ? 'shared_huggingface_downloads' : 'isolated',
           code_version: local ? codeVersion : imageRevision, image_id: imageId, config_hash: digest(JSON.stringify(condition)), model: condition.model, provider: condition.provider,
           reasoning: condition.reasoning, threshold_tokens: condition.compaction.thresholdTokens,
           history_context_tokens: condition.compaction.historyContextTokens ?? 0,
@@ -64,6 +67,7 @@ export async function runSuite(file: string, outputBase: string, local = false) 
         const name = `pi-task-${runId}`;
         const args = local ? [join(root, 'runner/src/task.ts')] : [...compose, 'run', '--rm', '--no-deps', '-T', '--name', name,
           '--user', `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
+          ...(cache?.args ?? []),
           '--volume', `${workspace}:/workspace`, '--volume', `${output}:/output`, 'pi-agent'];
         const child = spawn(local ? 'bun' : 'docker', args, { cwd: root,
           env: { ...process.env, ...(imageId ? { PI_IMAGE: imageId } : {}), PI_TASK_WORKSPACE: workspace, PI_TASK_OUTPUT_DIR: output }, stdio: ['pipe', 'pipe', 'pipe'] });

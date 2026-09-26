@@ -294,3 +294,23 @@ omitted main and auxiliary temperatures to 0. Explicit overrides remain supporte
 Standalone Pi/plugin usage outside the runner preserves provider defaults on omission. Recorded request contents
 show the value sent; `temperature_requested` metadata is not confirmation that a
 provider honored it. In particular, Luna does not advertise temperature support.
+
+### Shared Hugging Face download cache
+
+Docker suites reuse `artifacts/cache/huggingface/` across fresh task containers.
+Only Hub downloads and Xet chunks are mounted at `/model-cache`; credentials,
+Pi sessions, workspaces and outputs remain separate. The runner sets
+`HF_HUB_CACHE`, legacy `HUGGINGFACE_HUB_CACHE` / `TRANSFORMERS_CACHE`, and
+`HF_XET_CACHE`, so changing the task's temporary HOME does not lose downloaded
+models. Direct `docker compose run` invocations do not configure this runner mount.
+
+Override the host location with `PI_MODEL_CACHE_DIR=/absolute/path` (relative
+paths resolve from the repository), or use `PI_MODEL_CACHE_DIR=off` for isolated
+cold-cache experiments. The runner creates directories as the user who also runs
+the task containers. Default cache contents are Git-ignored.
+
+New models/revisions still need an initial download, and online libraries may
+check remote metadata. This does not force offline mode. Existing running
+containers are unchanged; subsequently launched suites use the shared cache.
+The batch manifest and run metadata record whether sharing is enabled. Compare
+latency using consistent warm-cache conditions; cache reuse changes download time.

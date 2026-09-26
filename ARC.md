@@ -639,3 +639,14 @@ Each successful enabled stage emits `incremental.stage.completed` through the
 existing channel, with index/type, duration, character counts and Pi-estimated
 before/after tokens and signed savings. These are intermediate target-history
 measurements, not provider usage or final realized savings on failed pipelines.
+
+#### Reusable model downloads (2026-09-25)
+
+The Docker suite runner mounts a host Hugging Face download cache into fresh task
+containers, independent of workspace and evidence ownership. Hub and Xet paths
+are explicit environment overrides; HF_HOME/auth remains private to the task.
+The default is the ignored `artifacts/cache/huggingface` directory;
+`PI_MODEL_CACHE_DIR` overrides it or disables sharing with `off`. Local fixtures
+remain unchanged. Batch provenance records the location and run metadata records
+the sharing policy. Cache warmth is not a controlled latency baseline unless
+prewarmed consistently. Existing containers are never modified by this setup.
