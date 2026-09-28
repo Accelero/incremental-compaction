@@ -17,6 +17,7 @@
     "experiments:openrouter:setup": "bun runner/src/openrouter.ts",
     "experiments:openrouter": "bun runner/src/suite.ts configs/experiments/openrouter.json",
     "experiments:smoke": "bun runner/src/smoke-docker.ts",
+    "experiments:report": "bun runner/src/report.ts",
     "experiments:replay": "bun runner/src/replay.ts"
   },
   "devDependencies": {

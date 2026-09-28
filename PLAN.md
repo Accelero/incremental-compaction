@@ -502,3 +502,12 @@ two experiments, expected capsules and API-verified traces. Evidence is in
 `artifacts/experiments/batch-ac9628d6-81e8-4d2b-af2e-d5d41cea8729/`.
 This qualifies the container smoke path; scoring, benchmark selection, pricing,
 live-provider container calibration and remaining milestone checks stay open.
+
+### Reporting slice (2026-09-27)
+
+M6/M8 gain automatic host-side JSONL reports, task CSV, self-contained HTML/SVG
+plots, a cross-batch history dashboard, and idempotent Langfuse task scores plus
+public-API dashboard provisioning. Existing batch/experiment/session identities
+are preserved. Reports support explicit pricing files and scoped external grader
+results; missing evaluation is never inferred from agent completion. This slice
+does not complete Parquet conversion or the remaining G8/G9 qualification gates.

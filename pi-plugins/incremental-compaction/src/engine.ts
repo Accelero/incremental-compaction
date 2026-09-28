@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { estimateTokens, type ContextEvent } from "@earendil-works/pi-coding-agent";
 import type { BlockConfig, Config } from "./config.ts";
 import { compactionInput } from "./prompt.ts";
-import { prepareTarget, parseCompression, freezeDeep } from "./structured.ts";
+import { prepareTarget, parseCompression, freezeDeep, CompressionFormatError } from "./structured.ts";
 import { payloadFilters, filterToolPayloads } from "./payload-filters.ts";
 type Message = ContextEvent["messages"][number];
 export type Emit = (type: string, payload: Record<string, unknown>, correlation?: Record<string, string>) => void;
@@ -109,12 +109,12 @@ export class Engine {
         this.capsules.push(capsule); this.active.push(capsule); this.cursor = end; this.tailRequestStart = requestIndex + 1;
         const metadata = { id: capsule.id, schema_version: capsule.schema_version, created_at: capsule.created_at, source_start: capsule.source_start, source_end: capsule.source_end, source_request_start: capsule.source_request_start, source_request_end: capsule.source_request_end, source_sha256: capsule.source_sha256, tokens_before: capsule.tokens_before, tokens_after: capsule.tokens_after };
         this.emit("incremental.capsule.created", metadata, correlation);
-      } catch {
+      } catch (error) {
         const retained = this.config.failurePolicy === "retain";
-        this.emit("incremental.capsule.failed", { reason: "pipeline_failed", disposition: retained ? "retained_raw" : "error",
+        this.emit("incremental.capsule.failed", { reason: error instanceof CompressionFormatError ? error.reason : "pipeline_failed", disposition: retained ? "retained_raw" : "error",
           source_start: this.cursor, source_end: end, source_request_start: this.tailRequestStart, source_request_end: requestIndex,
           ...(retained ? { retry: false } : {}) }, correlation);
-        if (!retained) throw new Error("Incremental compaction failed");
+        if (!retained) throw new Error("Incremental compaction failed", { cause: error });
         // Finalize this range unchanged. Reconstruction carries it through the gaps
         // between capsules; future targets and threshold accounting start after it.
         this.retained.push({ start: this.cursor, end, tokens: tokens(source) });

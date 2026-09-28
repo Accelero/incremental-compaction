@@ -67,18 +67,26 @@ export function prepareTarget(source: Message[]) {
   };
 }
 
+export class CompressionFormatError extends Error {
+  constructor(readonly reason: string, message: string) { super(message); }
+}
+
 /** Reject malformed/truncated output, missing/extra IDs, role injection and type swaps. */
 export function parseCompression(text: string, slots: readonly Slot[]): Replacement[] {
-  const value: unknown = JSON.parse(text);
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid structured compression");
+  let value: unknown;
+  try { value = JSON.parse(text) as unknown; }
+  catch { throw new CompressionFormatError("invalid_json", "Invalid structured compression JSON"); }
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new CompressionFormatError("invalid_schema", "Invalid structured compression");
   const object = value as Record<string, unknown>;
-  if (object.version !== 1 || Object.keys(object).some(k => !["version", "blocks"].includes(k)) || !Array.isArray(object.blocks) || object.blocks.length !== slots.length) throw new Error("Invalid structured compression");
+  if (object.version !== 1 || Object.keys(object).some(k => !["version", "blocks"].includes(k)) || !Array.isArray(object.blocks)) throw new CompressionFormatError("invalid_schema", "Invalid structured compression");
+  if (object.blocks.length !== slots.length) throw new CompressionFormatError("block_count_mismatch", "Invalid structured compression");
   return object.blocks.map((entry: unknown, index) => {
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error("Invalid compression block");
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new CompressionFormatError("invalid_block", "Invalid compression block");
     const block = entry as Record<string, unknown>, expected = slots[index];
-    if (Object.keys(block).length !== 3 || block.id !== expected.id || block.type !== expected.type) throw new Error("Invalid compression block");
+    if (Object.keys(block).length !== 3) throw new CompressionFormatError("invalid_block", "Invalid compression block");
+    if (block.id !== expected.id || block.type !== expected.type) throw new CompressionFormatError("block_identity_mismatch", "Invalid compression block");
     if (block.keep === true) return { id: expected.id, type: expected.type, text: expected.text };
-    if (typeof block.text !== "string" || !block.text.trim()) throw new Error("Invalid compression block");
+    if (typeof block.text !== "string" || !block.text.trim()) throw new CompressionFormatError("invalid_block", "Invalid compression block");
     return { id: expected.id, type: expected.type, text: block.text };
   });
 }

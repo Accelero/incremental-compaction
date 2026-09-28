@@ -2,6 +2,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFile, mkdir, realpath } from 'node:fs/promises';
 import { resolve, dirname, join } from 'node:path';
+import { reportBatch, dashboard, loadPricing } from './report.ts';
 import { modelCache } from './model-cache.ts';
 import { parseSuite } from './config.ts';
 import { copyWorkspace, writeJson, hashes, digest } from './artifacts.ts';
@@ -101,7 +102,15 @@ export async function runSuite(file: string, outputBase: string, local = false) 
     }
     phase = records.some(r => r.status !== 'completed') ? 'failed' : 'finished';
   } catch (error) { phase = 'failed'; throw error; }
-  finally { process.off('SIGINT', onCancel); process.off('SIGTERM', onCancel); await save(); }
+  finally {
+    process.off('SIGINT', onCancel); process.off('SIGTERM', onCancel); await save();
+    try {
+      const pricing = await loadPricing(process.env.PI_REPORT_PRICING);
+      await reportBatch(batchDir, { pricing, publish: !local && process.env.PI_REPORT_PUBLISH !== '0', dashboard: !local && process.env.PI_REPORT_PUBLISH !== '0' });
+      await dashboard(resolve(outputBase));
+      console.log(`Report: ${join(batchDir, 'report.html')}`);
+    } catch { await writeJson(join(batchDir, 'report-error.json'), { status: 'failed', message: 'Report generation failed; rerun experiments:report after inspecting the artifacts.' }); }
+  }
   return { batchDir, records, cancelled };
 }
 if (import.meta.main) {

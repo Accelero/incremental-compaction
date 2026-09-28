@@ -92,3 +92,14 @@ test("prompt retain and escaped replacement examples satisfy the production cont
   expect(parseCompression(examples[0], slots).map(b => b.text)).toEqual(['Original reasoning', '']);
   expect(parseCompression(examples[1], [slots[1]])[0].text).toBe('ValueError: expected "name"\nPath: C:\\work\\file.json');
 });
+
+test('structured failures expose safe reason codes without echoing model content', () => {
+  const target = prepareTarget([{ role: 'user', content: 'hello', timestamp: 0 }]);
+  for (const [text, reason] of [['{"secret":"private', 'invalid_json'], ['{"version":1,"blocks":[]}', 'block_count_mismatch'], ['{"version":1,"blocks":[{"id":"wrong","type":"text","text":"hello"}]}', 'block_identity_mismatch']]) {
+    try { parseCompression(text, target.slots); throw new Error('Expected rejection'); }
+    catch (error) {
+      expect((error as { reason: string }).reason).toBe(reason);
+      expect((error as Error).message).not.toContain('private');
+    }
+  }
+});

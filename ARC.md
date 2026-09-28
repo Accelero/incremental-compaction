@@ -650,3 +650,34 @@ The default is the ignored `artifacts/cache/huggingface` directory;
 remain unchanged. Batch provenance records the location and run metadata records
 the sharing policy. Cache warmth is not a controlled latency baseline unless
 prewarmed consistently. Existing containers are never modified by this setup.
+
+### Automatic experiment reports (2026-09-27)
+
+The host runner finalizes a rebuildable `experiment-report/v1` projection after
+suite completion, failure, or handled cancellation. `report.json`, CSV, HTML,
+and SVG diagrams are derived from canonical JSONL and manifests; they never
+replace or modify that evidence. Reports index input hashes and reporter source
+hashes. Parquet and full M8 qualification remain separate work.
+
+The reporting layer owns aggregation, optional explicitly versioned USD-per-million
+pricing, nullable usage coverage, context distributions, paired comparisons, and
+benchmark evaluation ingestion. It retains Pi catalog estimates separately from
+derived costs. For the pinned Pi mapper, a contradictory reasoning subset may be
+excluded while independently valid input/output/cache buckets are recovered; the
+report records the source validation issue and never rewrites source usage.
+Missing fields remain null and known subtotals have coverage counts.
+
+Each condition/repetition remains one Langfuse experiment, each Pi invocation one
+session, and each task one trace/item. Report scores attach to the existing task
+root with stable IDs and experiment/batch metadata. No extra generation observations
+are created. Score publication and dashboard provisioning use Langfuse's public
+APIs from the host reporting layer, fail open, and have separate status artifacts.
+This is derived analysis publication, not a second producer telemetry sink.
+Local report history uses original run times; Langfuse score time charts use score
+publication time, so backfills are explicitly labeled. Native usage/cost charts
+continue to query original OTEL generation observations.
+
+Compression parser failures now expose fixed safe reason codes: invalid JSON,
+schema, block count, block identity, or block content. No raw parser error or
+model text is exported with the code. Older generic failures stay unknown unless
+correlated auxiliary failure metadata proves an output limit or provider failure.
