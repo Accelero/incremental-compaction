@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "id": "file-tools-freezegun-582-v1",
+  "repetitions": 1,
+  "tasks": [
+    {
+      "id": "spulec__freezegun-582",
+      "repo": "../../artifacts/benchmarks/freezegun-582/repo",
+      "prompts": [
+        "Fix the following issue in the repository in /workspace. Make a minimal code change and verify it with relevant tests. Do not look up the upstream solution. Finish with a concise summary.\n\nfreezegun 1.5.4 crashes if parametrized argument is called \"func\"\nLikely introduced by this commit: https://github.com/spulec/freezegun/commit/10c93f2d6c98f82e54470b05144cd0f17d3e1b46\n\nReproducer:\n\n```python\nimport datetime\nimport freezegun\nimport pytest\n\n@pytest.mark.parametrize(\"func\", (\"a\", \"b\"))\n@freezegun.freeze_time(datetime.datetime.now())\ndef test_freezegun_crashes(func):\n    print(func)\n\n@pytest.mark.parametrize(\"arg\", (\"a\", \"b\"))\n@freezegun.freeze_time(datetime.datetime.now())\ndef test_freezegun_does_not_crash(arg):\n    print(arg)\n```\n\nIf a test has an argument called `func`, pytest will crash:\n\n```\nitem = <Function test_freezegun_crashes[a]>\n\n    @pytest.hookimpl(wrapper=True, tryfirst=True)\n    def pytest_runtest_call(item):\n>       result = yield\n\n/path/to/venv/lib/python3.11/site-packages/pytestqt/plugin.py:189: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nargs = (), kwargs = {'func': 'a'}, time_factory = <freezegun.api.FrozenDateTimeFactory object at 0x727db48800d0>\n\n    @functools.wraps(func)\n    def wrapper(*args: \"P.args\", **kwargs: \"P.kwargs\") -> T:\n        with self as time_factory:\n>           return self._call_with_time_factory(time_factory, func, *args, **kwargs)\nE           TypeError: _freeze_time._call_with_time_factory() got multiple values for argument 'func'\n```\n\nThe environment already has pytest and python-dateutil installed. Use python -m pytest for testing.\nUse the editor described in your tool guidance to change existing files, rather than ad-hoc Python, sed, or Perl modification scripts. Ordinary shell commands are fine for creating new files.\n"
+      ]
+    }
+  ],
+  "conditions": [
+    {
+      "id": "default-pi",
+      "provider": "openrouter",
+      "model": "moonshotai/kimi-k3",
+      "reasoning": "low",
+      "tools": [
+        "read",
+        "bash",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "timeoutSeconds": 600,
+      "compaction": {
+        "enabled": false,
+        "thresholdTokens": 0,
+        "telemetry": true,
+        "failurePolicy": "error",
+        "pipeline": [
+          {
+            "type": "terminal",
+            "enabled": false
+          },
+          {
+            "type": "llm",
+            "provider": "openai-codex",
+            "model": "gpt-6-luna",
+            "reasoning": "low",
+            "systemPrompt": "Compress this software-development history faithfully. Preserve exact code, file paths, errors, test results, pending actions, and the user request needed to continue fixing the repository.",
+            "maxOutputTokens": 1024,
+            "timeoutMs": 90000,
+            "temperature": null
+          }
+        ],
+        "historyContextTokens": 0
+      },
+      "recordContents": true,
+      "exportContents": false,
+      "nativeCompaction": false,
+      "temperature": 0
+    },
+    {
+      "id": "shell-cli",
+      "provider": "openrouter",
+      "model": "moonshotai/kimi-k3",
+      "reasoning": "low",
+      "tools": [
+        "read",
+        "bash",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "timeoutSeconds": 600,
+      "compaction": {
+        "enabled": false,
+        "thresholdTokens": 0,
+        "telemetry": true,
+        "failurePolicy": "error",
+        "pipeline": [
+          {
+            "type": "terminal",
+            "enabled": false
+          },
+          {
+            "type": "llm",
+            "provider": "openai-codex",
+            "model": "gpt-6-luna",
+            "reasoning": "low",
+            "systemPrompt": "Compress this software-development history faithfully. Preserve exact code, file paths, errors, test results, pending actions, and the user request needed to continue fixing the repository.",
+            "maxOutputTokens": 1024,
+            "timeoutMs": 90000,
+            "temperature": null
+          }
+        ],
+        "historyContextTokens": 0
+      },
+      "recordContents": true,
+      "exportContents": false,
+      "nativeCompaction": false,
+      "temperature": 0,
+      "fileTools": {
+        "enabled": true,
+        "telemetry": true,
+        "implementation": "pi_builtin"
+      }
+    }
+  ]
+}

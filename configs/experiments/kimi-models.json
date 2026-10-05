@@ -1,0 +1,12 @@
+{
+  "id": "moonshotai/kimi-k3",
+  "name": "MoonshotAI: Kimi K3",
+  "api": "openai-completions",
+  "reasoning": true,
+  "thinkingLevelMap": { "off": null, "minimal": "low", "low": "low", "medium": "high", "high": "high", "xhigh": "max", "max": "max" },
+  "input": ["text", "image"],
+  "contextWindow": 1048576,
+  "maxTokens": 65536,
+  "cost": { "input": 1.39, "output": 14, "cacheRead": 0.46, "cacheWrite": 0 },
+  "compat": { "supportsDeveloperRole": false, "thinkingFormat": "openrouter", "sendSessionAffinityHeaders": true }
+}

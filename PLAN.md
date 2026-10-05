@@ -1,7 +1,7 @@
 # Shell File Tools Implementation Plan
 
 - **Architecture:** [ARC.md](./ARC.md)
-- **Status:** Scaffold and Pi-compatible CLI/image implementation complete; alternative algorithms are next
+- **Status:** Implementation complete; comparative benchmark is the only remaining milestone
 - **Date:** 2026-10-05
 
 ## Scope
@@ -15,7 +15,7 @@ The first implementation prepares the plugin, tool selection, prompt guidance,
 CLI placeholders, and a separate feedback channel. That scaffold is complete. The
 first real editor mirrors the installed vanilla Pi 0.86.1 edit behavior so the
 initial comparison changes the invocation surface while keeping the edit algorithm
-the same. Alternative edit algorithms come after this parity implementation.
+the same. Further editor algorithms are outside this plan.
 
 ## Required behavior
 
@@ -96,8 +96,8 @@ CLIs, use `ssh -L local_socket:remote_socket`. The operator provides private soc
 directories, permitted SSH forwarding, the bundled CLIs/Node runtime on the CLI
 host, and explicit socket path/command-ID environment propagation. The plugin
 does not manage remote hosts or SSH connections. Validate forwarded-path behavior
-with a Unix stream relay in local tests; real SSH deployment remains an operator
-integration check. Tunnel loss follows the same nonfatal standalone behavior.
+with a Unix stream relay in local tests. Tunnel loss follows the same nonfatal
+standalone behavior. No additional SSH deployment milestone is planned.
 
 ### Wire contract
 
@@ -327,7 +327,7 @@ checks; `pi_builtin` is the default enabled implementation.
 7. Add differential fixtures against the installed native Pi tools, including
    matching failures, normalization, overlapping edits, multi-edit batching,
    no-ops, BOM/CRLF, file errors, and concurrent mutations. Run default native edit
-   and the Pi-compatible CLI condition before comparing alternative algorithms.
+   and the Pi-compatible CLI condition in the comparative benchmark.
    Record the Pi version, tool implementation, prompt, and invocation surface.
 
 ### Bash stdout image handling
@@ -402,16 +402,35 @@ cancellation and cleanup, and unchanged omitted/disabled-plugin behavior.
   final completion evidence is indexed at
   `artifacts/file-tools-smoke/run-otFFLg/smoke.json`. These
   controlled fixtures verify integration/parity, not empirical reliability gains.
-  Real SSH deployment and comparative task benchmarks remain future work.
+  The comparative task benchmark is the remaining milestone.
 
-## Later experiments: alternative edit implementations
+## Remaining milestone: comparative benchmark
 
-After Pi parity is verified, add selectable strict replacement, apply-patch, or
-line-hash algorithms. A line-hash implementation needs a paired reader/searcher
-that emits matching anchors. Algorithm selection and prompt/interface differences
-must remain explicit in configuration and provenance. Actual reliability claims
-require reproducible comparisons; the existing synthetic fixtures are only
-integration evidence.
+Run one real task once with default Pi tools and once with the Pi-compatible shell
+CLIs. Disable incremental and native compaction in both conditions. Use matched
+source snapshots, main model, sampling settings, tools, and time budgets; only
+plugin selection and its required model-facing guidance differ.
+
+- Configuration: `configs/experiments/file-tools-freezegun.json`.
+- Task: freezegun 1.5.4's `func` keyword regression, pinned to commit
+  `2bb47113a5f9f290d26630c92732e58f49557179`. This is a local regression task,
+  not an official full SWE-bench evaluation.
+- Model: OpenRouter `moonshotai/kimi-k3`, low reasoning, temperature 0;
+  one repetition per condition and a 600-second task timeout. Luna auxiliary
+  reasoning is always low; compaction is disabled here and makes no auxiliary calls.
+- Prepare a verified public source archive and a shared dependency-pinned Docker
+  image. Run fresh task workspaces through the existing suite runner and telemetry.
+- Validate that the unmodified baseline fails the held-out regression checks.
+  Grade both resulting workspaces with those checks and the pinned upstream tests;
+  save exit codes, JUnit results, and evaluation provenance outside model context.
+- Report tool attempts, execution errors, unknown outcomes, observed recovery
+  attempts, latency, task correctness, and total task time. Keep logical CLI
+  operations separate from enclosing bash calls. CLI operation timers exclude
+  Node startup; enclosing bash timers include it. Do not compare those boundaries
+  as if they measured the same thing.
+- Preserve configuration, source/code/image hashes, canonical events, and a
+  rebuildable report. One paired task is descriptive evidence, not a reliable
+  estimate of comparative failure rates.
 
 ## Scaffold completion evidence
 
@@ -431,7 +450,7 @@ are implemented. Ordinary placeholder calls return `not_implemented`; explicit
 - Real SSH host forwarding and real edit reliability comparisons were not run.
   The local Unix relay verifies the forwarded wire contract; the Pi-compatible
   editor and revised shell guidance are completed above. Comparative benchmark
-  runs and alternative algorithms remain future work.
+  runs are the only remaining milestone.
 
 ## Verification and completion criteria for the scaffold
 

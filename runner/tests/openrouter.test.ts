@@ -15,6 +15,7 @@ test('OpenRouter setup preserves secrets and unrelated models and is repeatable'
     const path = join(dir, '.secrets/pi/models.json');
     const config = JSON.parse(await readFile(path, 'utf8')) as { providers: Record<string, unknown> };
     expect(config.providers['openai-codex']).toMatchObject({ models: [{ id: 'gpt-6-luna', api: 'openai-codex-responses' }] });
+    expect((config.providers.openrouter as { models: { id: string }[] }).models.map(m => m.id)).toContain('moonshotai/kimi-k3');
     config.providers.other = { models: [{ id: 'keep-me' }] };
     await writeFile(path, JSON.stringify(config));
     const envPath = join(dir, '.secrets/provider.env');
@@ -29,7 +30,7 @@ test('OpenRouter setup preserves secrets and unrelated models and is repeatable'
     expect(suite.conditions.map(c => c.compaction.enabled)).toEqual([false, true]);
     expect(suite.conditions.every(c => c.provider === 'openrouter' && c.model === 'moonshotai/kimi-k3')).toBe(true);
     for (const condition of suite.conditions) {
-      expect(condition.compaction.pipeline.find(b => b.type === 'llm')).toMatchObject({ provider: 'openai-codex', model: 'gpt-6-luna' });
+      expect(condition.compaction.pipeline.find(b => b.type === 'llm')).toMatchObject({ provider: 'openai-codex', model: 'gpt-6-luna', reasoning: 'low' });
     }
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

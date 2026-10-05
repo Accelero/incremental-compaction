@@ -39,7 +39,7 @@
             "type": "llm",
             "provider": "openai-codex",
             "model": "gpt-6-luna",
-            "reasoning": "off",
+            "reasoning": "low",
             "systemPrompt": "Compress this software-development history faithfully. Preserve exact code, file paths, errors, test results, pending actions, and the user request needed to continue fixing the repository.",
             "maxOutputTokens": 1024,
             "timeoutMs": 90000,

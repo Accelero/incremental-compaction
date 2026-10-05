@@ -18,8 +18,10 @@ export async function setupOpenRouter(directory: string) {
   provider.api ??= 'openai-completions';
   provider.apiKey ??= '$OPENROUTER_API_KEY';
   provider.models ??= [];
-  const model = JSON.parse(await readFile(resolve(import.meta.dir, '../../configs/experiments/openrouter-models.json'), 'utf8')) as { id: string };
-  if (!provider.models.some(m => m.id === model.id)) provider.models.push(model);
+  for (const name of ['openrouter-models.json', 'kimi-models.json']) {
+    const model = JSON.parse(await readFile(resolve(import.meta.dir, '../../configs/experiments', name), 'utf8')) as { id: string };
+    if (!provider.models.some(m => m.id === model.id)) provider.models.push(model);
+  }
   const codex = config.providers['openai-codex'] ??= {};
   codex.models ??= [];
   const luna = JSON.parse(await readFile(resolve(import.meta.dir, '../../configs/experiments/codex-models.json'), 'utf8')) as { id: string };

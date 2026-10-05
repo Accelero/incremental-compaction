@@ -98,8 +98,8 @@ no replacement. The first real editor mirrors pinned Pi 0.86.1 semantics through
 the public edit factory, with a per-file cross-process lock around each CLI
 mutation in addition to Pi's in-process queue. Locks use canonical paths in a
 private per-user temporary directory so writable files remain editable even when
-their parent directory is read-only. Alternative algorithms follow
-verified parity. Ordinary shell
+their parent directory is read-only. The current comparison uses this same
+Pi algorithm through both invocation surfaces. Ordinary shell
 commands do not produce fabricated CLI-operation events. The optional feedback
 socket remains independent of execution and file-operation state.
 
