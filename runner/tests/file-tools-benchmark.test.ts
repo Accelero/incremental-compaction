@@ -30,3 +30,24 @@ test.each(['freezegun', 'falcon', 'falcon-codex'])('real %s file-tool comparison
     expect(suite.tasks).toEqual(original.tasks);
   }
 });
+
+test('ten-task ablation preserves settings and uses the requested three tool surfaces', async () => {
+  const suite = parseSuite(JSON.parse(await readFile('configs/experiments/file-tools-edit-heavy.json', 'utf8')));
+  const falcon = parseSuite(JSON.parse(await readFile('configs/experiments/file-tools-falcon-codex.json', 'utf8')));
+  expect(suite.tasks).toHaveLength(10);
+  expect(suite.tasks[0]).toEqual(falcon.tasks[0]);
+  expect(suite.repetitions).toBe(1);
+  expect(suite.conditions.map(c => c.id)).toEqual(['default-pi', 'edit-cli', 'shell-cli']);
+  const [native, edit, shell] = suite.conditions;
+  expect(native.fileTools).toBeUndefined();
+  expect(edit.fileTools).toMatchObject({ enabled: true, mode: 'edit_only', implementation: 'pi_builtin' });
+  expect(shell.fileTools).toMatchObject({ enabled: true, mode: 'bash_only', implementation: 'pi_builtin' });
+  for (const condition of suite.conditions) {
+    expect({ ...condition, id: undefined, fileTools: undefined }).toEqual({ ...native, id: undefined, fileTools: undefined });
+    expect(condition).toMatchObject({ provider: 'openai-codex', model: 'gpt-6.1-sol', reasoning: 'low', temperature: null, nativeCompaction: false, exportContents: false });
+    expect(condition.compaction.enabled).toBe(false);
+  }
+  const registry = JSON.parse(await readFile('configs/experiments/edit-heavy-sources.json', 'utf8')) as { tasks: { instance_id: string; implementation_files: string[] }[] };
+  expect(registry.tasks.map(t => t.instance_id)).toEqual(suite.tasks.slice(1).map(t => t.id));
+  for (const task of registry.tasks) expect(task.implementation_files.length).toBeGreaterThanOrEqual(3);
+});

@@ -13,6 +13,7 @@ import { captureBash } from "./src/bash.ts";
 import { couldBeImage, imageResult } from "./src/image.ts";
 
 const removed = new Set(["read", "edit", "write", "grep", "find", "ls", "powershell"]);
+const removedFor = (config: Config) => config.mode === "edit_only" ? new Set(["edit"]) : removed;
 const bin = fileURLToPath(new URL("./bin", import.meta.url));
 const guidance = `File operations use bash. Bundled pi-file-read and pi-file-edit are on PATH; use --help for details.
 Read: pi-file-read '{"path":"src/example.ts","offset":1,"limit":100}'. offset/limit are optional, lines start at 1; follow continuation notices until complete.
@@ -23,9 +24,17 @@ Edits use Pi 0.86.1 behavior. Batch separate changes to one file in edits[]. Eve
 Use rg for content search and rg --files for file discovery; filter with -g 'pattern'. Add --hidden to include hidden files, --no-ignore to include ignored files, and -uuu only when intentionally including hidden, ignored and binary content. Use ordinary ls for directory listings. Write files with shell redirection and quoted heredocs such as cat > file <<'EOF' to preserve literal content.
 Image reads emit binary stdout, usable in pipes/redirections. A single complete supported image reaching bash stdout is presented through Pi's native image handling. Mixed output remains text. Audio/video have no attachment support. CLI metadata/diffs are displayed separately through optional feedback.
 --feedback-test is a synthetic integration fixture; it never accesses files.`;
-const guidanceFor = (config: Config) => config.implementation === "stub"
-  ? `${guidance}\nThis session selects STUB integration mode: normal CLI operations report not_implemented without reading or changing files. Use --feedback-test only for synthetic feedback.`
-  : guidance;
+const editGuidance = `Edit existing files through bash using bundled pi-file-edit, which is on PATH. Native edit is unavailable; other Pi tools keep their normal behavior.
+pi-file-edit - <<'JSON'
+{"path":"src/example.ts","edits":[{"oldText":"unique original text","newText":"replacement"}]}
+JSON
+Edits use Pi 0.86.1 behavior. Batch separate changes to one file in edits[]. Every oldText matches a unique non-overlapping region of the ORIGINAL file; merge overlapping/nearby changes. Keep oldText small but unique. Success text is stdout; errors are stderr with nonzero exit status. Use pi-file-edit --help for details. Metadata/diffs reach Pi through optional feedback.`;
+const guidanceFor = (config: Config) => {
+  const selected = config.mode === "edit_only" ? editGuidance : guidance;
+  return config.implementation === "stub"
+    ? `${selected}\nThis session selects STUB integration mode: normal CLI operations report not_implemented without reading or changing files. Use --feedback-test only for synthetic feedback.`
+    : selected;
+};
 
 export default function shellFileTools(pi: ExtensionAPI) {
   pi.registerFlag("shell-file-tools-config", { type: "string", description: "Shell file tools JSON config; absent means default Pi tools" });
@@ -96,10 +105,12 @@ export default function shellFileTools(pi: ExtensionAPI) {
       configured = true;
     }
     if (!config?.enabled) return;
-    try {
-      await createBashToolDefinition(ctx.cwd, { spawnHook: spawn => ({ ...spawn, env: environment(spawn.env, "prerequisite") }) })
-        .execute("shell-file-tools-prerequisite", { command: "command -v rg" }, undefined, undefined, ctx);
-    } catch { throw new Error("shell-file-tools requires ripgrep (rg) on the agent bash PATH. Install ripgrep before enabling this plugin."); }
+    if (config.mode === "bash_only") {
+      try {
+        await createBashToolDefinition(ctx.cwd, { spawnHook: spawn => ({ ...spawn, env: environment(spawn.env, "prerequisite") }) })
+          .execute("shell-file-tools-prerequisite", { command: "command -v rg" }, undefined, undefined, ctx);
+      } catch { throw new Error("shell-file-tools requires ripgrep (rg) on the agent bash PATH. Install ripgrep before enabling this plugin."); }
+    }
     secrets = Object.entries(process.env).flatMap(([key, value]) => /KEY|TOKEN|SECRET|PASSWORD|HEADERS/i.test(key) && value ? [value] : []);
     if (process.env.PI_TELEMETRY_REDACT_VALUES_FILE) {
       const values: unknown = JSON.parse(await readFile(process.env.PI_TELEMETRY_REDACT_VALUES_FILE, "utf8"));
@@ -113,8 +124,8 @@ export default function shellFileTools(pi: ExtensionAPI) {
     type Details = BashToolDetails & { fileTools?: { command_id: string; operations: Feedback[] } };
     type RenderState = Parameters<NonNullable<typeof base.renderResult>>[3]["state"];
     const definition: ToolDefinition<typeof base.parameters, Details | undefined, RenderState> = { ...base,
-      description: `${base.description}\nSingle-image stdout is returned as a native Pi image attachment.\n${toolGuidance}`,
-      promptSnippet: "Execute shell commands and bundled file CLIs",
+      description: `${base.description}\n${config.mode === "bash_only" ? "Single-image stdout is returned as a native Pi image attachment.\n" : ""}${toolGuidance}`,
+      promptSnippet: config.mode === "edit_only" ? "Execute shell commands and bundled editor" : "Execute shell commands and bundled file CLIs",
       promptGuidelines: [...base.promptGuidelines ?? [], toolGuidance],
       execute: async (id, params, signal, onUpdate, toolCtx) => {
         if (!ready || !config?.enabled) return base.execute(id, params, signal, onUpdate, toolCtx);
@@ -123,6 +134,17 @@ export default function shellFileTools(pi: ExtensionAPI) {
         const commandId = channel?.openCommand(event => { receive(commandId, id, modelId)(event); refresh(); }, id) ?? randomUUID();
         toolCommands.set(id, commandId);
         while (toolCommands.size > config.maxDisplayCommands) { const key = toolCommands.keys().next().value; if (key) toolCommands.delete(key); }
+        type Result = Awaited<ReturnType<typeof base.execute>>;
+        let latest: Result = { content: [], details: undefined };
+        const decorate = (result: Result) => ({ ...result, details: { ...result.details, fileTools: { command_id: commandId,
+          operations: [...display.get(commandId)?.values() ?? []].map(metadataOnly) } } });
+        refresh = () => { try { onUpdate?.(decorate(latest)); } catch { /* UI optional */ } };
+        if (config.mode === "edit_only") {
+          const wrapped = createBashToolDefinition(toolCtx.cwd, { spawnHook: spawn => ({ ...spawn, env: environment(spawn.env, commandId) }) });
+          try {
+            return decorate(await wrapped.execute(id, params, signal, update => { latest = update; refresh(); }, toolCtx));
+          } finally { finish(commandId); }
+        }
         const capture = captureBash(config.maxImageBytes);
         const wrapped = createBashToolDefinition(toolCtx.cwd, { operations: { exec: async (command, cwd, options) => {
           await capture.operations.exec(command, cwd, options);
@@ -130,11 +152,6 @@ export default function shellFileTools(pi: ExtensionAPI) {
           return { exitCode: 0 };
         } },
           spawnHook: spawn => ({ ...spawn, env: environment(spawn.env, commandId) }) });
-        type Result = Awaited<ReturnType<typeof base.execute>>;
-        let latest: Result = { content: [], details: undefined };
-        const decorate = (result: Result) => ({ ...result, details: { ...result.details, fileTools: { command_id: commandId,
-          operations: [...display.get(commandId)?.values() ?? []].map(metadataOnly) } } });
-        refresh = () => { try { onUpdate?.(decorate(latest)); } catch { /* UI optional */ } };
         const attachImage = async (result?: Result) => {
           const stdout = capture.stdout(), stderr = capture.stderr(), code = capture.exitCode();
           if (!stdout || !stderr || code === null || signal?.aborted) return;
@@ -174,12 +191,14 @@ export default function shellFileTools(pi: ExtensionAPI) {
       },
     };
     pi.registerTool(definition);
-    pi.setActiveTools([...new Set([...pi.getActiveTools().filter(name => !removed.has(name)), "bash"])]);
+    const excluded = removedFor(config);
+    pi.setActiveTools([...new Set([...pi.getActiveTools().filter(name => !excluded.has(name)), "bash"])]);
     ready = true;
   });
   pi.on("before_agent_start", event => {
     if (!ready || !config?.enabled) return;
-    event.systemPromptOptions.selectedTools = [...new Set([...event.systemPromptOptions.selectedTools.filter(name => !removed.has(name)), "bash"])];
+    const excluded = removedFor(config);
+    event.systemPromptOptions.selectedTools = [...new Set([...event.systemPromptOptions.selectedTools.filter(name => !excluded.has(name)), "bash"])];
     event.systemPromptOptions.sections.shell_file_tools = guidanceFor(config);
   });
   pi.on("tool_result", event => {

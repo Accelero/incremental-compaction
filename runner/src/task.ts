@@ -36,6 +36,7 @@ export async function executeTask(input: TaskInput, workspace: string, output: s
   const runtimeHashes: Record<string, string> = {};
   for (const dir of ['runner', 'shared', 'pi-plugins']) for (const [name, hash] of Object.entries(await hashes(join(root, dir)))) runtimeHashes[`${dir}/${name}`] = hash;
   input.metadata = { ...input.metadata, runtime_code_hash: digest(JSON.stringify(runtimeHashes)),
+    file_tools_mode: input.condition.fileTools?.enabled ? input.condition.fileTools.mode : "default",
     file_tools_enabled: input.condition.fileTools?.enabled ?? false, file_tools_implementation: input.condition.fileTools?.enabled ? input.condition.fileTools.implementation : 'pi_builtin' };
   await writeJson(join(temp, 'metadata.json'), input.metadata);
   await writeJson(join(temp, 'redaction-values.json'), secrets);

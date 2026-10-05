@@ -27,6 +27,9 @@ test("JSON schema, semantic validation, safe presentation and redaction", () => 
   expect(FeedbackSchema.type).toBe("object");
   expect(parseConfig({ enabled: false }).enabled).toBe(false);
   expect(parseConfig({}).implementation).toBe("pi_builtin");
+  expect(parseConfig({}).mode).toBe("bash_only");
+  expect(parseConfig({ mode: "edit_only" }).mode).toBe("edit_only");
+  expect(() => parseConfig({ mode: "unknown" })).toThrow();
   for (const config of [{ enabled: "yes" }, { maxFrameBytes: 0 }, { maxImageBytes: 0 }, { maxImageBytes: 67108865 }, { implementation: "unknown" }, { extra: true }]) expect(() => parseConfig(config)).toThrow();
   const event = feedback("command"); expect(parseFeedback(event)).toEqual(event);
   for (const wrong of [{ ...event, version: 2 }, { ...event, unknown: true }, { ...event, timestamp: "invalid" }, { ...event, phase: "completed" },

@@ -89,6 +89,14 @@ tools/prompts, or start IPC. Enabled sessions remove native read/edit/write/grep
 find/ls/powershell from the active tool set and wrap bash through public Pi tool factories.
 Bundled Node-backed shell CLIs are placed on PATH only in child shell environments.
 
+Explicit selection `mode: "bash_only"` is the existing default. The ablation mode
+`mode: "edit_only"` removes only native edit, retains the other native tools and
+their prompt guidance, and describes editing through pi-file-edit via bash.
+Both modes reuse the same CLI, optional feedback channel and telemetry protocol.
+Edit-only mode uses Pi's unmodified bash execution/formatting with the scoped CLI
+environment; image stdout translation and shell-wide guidance remain bash-only
+behavior. Run metadata records the selection mode independently of implementation.
+
 The Pi-compatible implementation defined in `PLAN.md` keeps bundled read/edit CLIs and uses
 ordinary bash commands for write, grep, find, and ls operations. Native tools for
 those operations are removed from the enabled surface; prompt guidance directs

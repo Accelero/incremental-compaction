@@ -9,6 +9,17 @@ import falcon.asgi
 from falcon import testing
 
 
+@pytest.fixture(autouse=True)
+def isolated_event_loop():
+    # asyncio.run clears the policy's current loop. Falcon's Python <3.11
+    # synchronous test client uses that policy, so each case owns a fresh loop.
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    yield
+    loop.close()
+    asyncio.set_event_loop(None)
+
+
 def run(scenario):
     return asyncio.run(asyncio.wait_for(scenario, timeout=3))
 

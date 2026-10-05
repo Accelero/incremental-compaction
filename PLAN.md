@@ -1,10 +1,30 @@
 # Shell File Tools Implementation Plan
 
 - **Architecture:** [ARC.md](./ARC.md)
-- **Status:** Implementation and Codex subscription multi-file comparison complete
+- **Status:** Ten-task, three-condition comparison in preparation
 - **Date:** 2026-10-05
 
 ## Scope
+
+Select ten tasks prioritizing multi-file implementation edits, including the same
+Falcon WebSocket sink task. Execute each once in three conditions (30 runs total):
+default Pi; native tools except edit with pi-file-edit through bash; and the existing
+bash-only shell file-tools setup. Condition two is explicitly `mode: "edit_only"`;
+it removes native edit and adds editor-only bash guidance while preserving other
+native tools and normal bash result semantics. The prior behavior remains the
+default `mode: "bash_only"`. Keep GPT-6.1 Sol low through the Codex subscription,
+native/incremental compaction off, Luna configured low but unused, provider-default
+sampling, fresh workspaces, identical budgets and local-only recording/reporting.
+Validate negative and reference-positive grading controls before model execution,
+preserve dataset/source/model/configuration/code provenance, and report matched
+per-task outcomes with edit attempts/errors separately from parent bash operations.
+No extra repetitions per condition are requested.
+
+Setup verification: all nine Verified negative/reference controls pass; Falcon grader v3
+reproduces six held-out failures and passes its saved successful patch in the
+shared environment. Editor-only/native/bash-only real Pi container smoke passes
+at `artifacts/file-tools-smoke/run-bM1TrR`. `bun run check` passes 132 tests;
+three host grader contract tests also pass. The suite is ready to execute.
 
 Run the same Falcon task again with `configs/experiments/file-tools-falcon-codex.json`:
 main provider `openai-codex`, model `gpt-6.1-sol`, reasoning low, provider-default

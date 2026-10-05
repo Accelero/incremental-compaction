@@ -104,7 +104,7 @@ def grade(workspace, output, image):
             changed = "".join(original.split()) != "".join(submitted.split()) and re.search(r"ws\s*=\s*True", submitted) is not None
         required_changes[name] = changed
     evaluation = {"resolved": all(c["exit_code"] == 0 for c in checks.values()) and all(required_changes.values()),
-                  "evaluator": "falcon-ws-sinks/v2",
+                  "evaluator": "falcon-ws-sinks/v3",
                   "scope": "Seven lifecycle-synchronized held-out WebSocket sink cases, pinned original sink/WebSocket test modules, submitted sink tests, and four meaningful existing-file changes. Optional media/compiled extensions skip. Not an official SWE-bench score.",
                   "required_file_changes": required_changes,
                   "source_revision": REVISION, "image_id": image_id,
@@ -123,7 +123,7 @@ def main():
     if args.action == "prepare":
         prepare()
     elif args.action == "baseline":
-        result = grade(SOURCE / "repo", SOURCE / "baseline-v2", args.image)
+        result = grade(SOURCE / "repo", SOURCE / "baseline-v3", args.image)
         expected = result["checks"]["regression"]
         if expected != {"exit_code": 1, "tests": 7, "failures": 6, "errors": 0, "skipped": 0}:
             raise ValueError("Baseline did not reproduce the expected sink failures")
@@ -142,7 +142,7 @@ def main():
             if (original.exists() and not (output / "evaluation-v1.json").exists()
                     and json.loads(original.read_text()).get("evaluator") == "falcon-ws-sinks/v1"):
                 shutil.copy2(original, output / "evaluation-v1.json")
-            result = grade(workspace, output / "evaluation-v2", args.image)
+            result = grade(workspace, output / "evaluation-v3", args.image)
             write_json(output / "evaluation.json", result)
             print(record["condition_id"], json.dumps(result["checks"]))
 

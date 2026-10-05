@@ -10,12 +10,12 @@ test("enabled plugin shadows file tools, preserves shell semantics, records meta
   const dir = await mkdtemp("/tmp/file-tools-extension-");
   const path = join(dir, "config.json"); await writeFile(path, JSON.stringify({ enabled: true }));
   const envBefore = process.env.PI_FILE_TOOLS_SOCKET;
-  for (const [enabled, telemetry, unavailable] of [[undefined, true, false], [false, true, false], [true, true, false], [true, false, false], [true, true, true]] as const) {
+  for (const [enabled, telemetry, unavailable, mode] of [[undefined, true, false, "bash_only"], [false, true, false, "bash_only"], [true, true, false, "bash_only"], [true, false, false, "bash_only"], [true, true, true, "bash_only"], [true, true, false, "edit_only"], [true, true, true, "edit_only"]] as const) {
     const hooks = new Map<string, (event: unknown, ctx: ExtensionContext) => unknown>();
     const bus = createEventBus(), events: TelemetryEvent[] = [], entries: unknown[] = [];
     bus.on("experiment:telemetry:v1", (event: unknown) => events.push(event as TelemetryEvent));
     let active = ["read", "edit", "write", "bash", "grep", "find", "ls", "powershell", "custom"], bash: ReturnType<typeof createBashToolDefinition> | undefined;
-    if (enabled !== undefined) await writeFile(path, JSON.stringify({ enabled, telemetry, implementation: "stub" }));
+    if (enabled !== undefined) await writeFile(path, JSON.stringify({ enabled, telemetry, implementation: "stub", mode }));
     const ctx = { cwd: dir, hasUI: false, sessionManager: SessionManager.inMemory(dir) } as unknown as ExtensionContext;
     extension({ registerFlag() {}, exec: () => Promise.resolve({ code: 0, stdout: "/usr/bin/rg", stderr: "" }), getFlag: () => enabled === undefined ? undefined : path, events: bus,
       on: (name: string, handler: (event: unknown, ctx: ExtensionContext) => unknown) => hooks.set(name, handler),
@@ -29,7 +29,13 @@ test("enabled plugin shadows file tools, preserves shell semantics, records meta
       const prompt = { systemPromptOptions: { selectedTools: [...active], sections: {} as Record<string, string> } };
       await hook("before_agent_start", prompt);
       if (!enabled) { expect(bash).toBeUndefined(); expect(active).toContain("edit"); expect(prompt.systemPromptOptions.sections).toEqual({}); continue; }
-      expect(active).toEqual(["bash", "custom"]); expect(prompt.systemPromptOptions.sections.shell_file_tools).toContain("pi-file-edit");
+      expect(active).toEqual(mode === "edit_only" ? ["read", "write", "bash", "grep", "find", "ls", "powershell", "custom"] : ["bash", "custom"]);
+      expect(prompt.systemPromptOptions.selectedTools).toEqual(active);
+      expect(prompt.systemPromptOptions.sections.shell_file_tools).toContain("pi-file-edit");
+      if (mode === "edit_only") {
+        expect(prompt.systemPromptOptions.sections.shell_file_tools).not.toContain("pi-file-read");
+        expect(prompt.systemPromptOptions.sections.shell_file_tools).not.toContain("File operations use bash");
+      }
       const tool = bash as unknown as ReturnType<typeof createBashToolDefinition>;
       const result = await tool.execute("parent", { command: "pi-file-edit --feedback-test fixture.txt" }, undefined, undefined, ctx);
       expect(JSON.stringify(result.content)).not.toContain("old synthetic value");

@@ -97,7 +97,7 @@ async function taskReport(dir: string, record: TaskRecord, pricing?: Pricing) {
   if (metadata.compaction_enabled === true && obj(obj(m.condition).compaction).telemetry !== true) for (const field of fields) auxSummary.totals[field].value = null;
   return { ...record, experiment_id: str(metadata.experiment_id), session_id: str(m.pi_session_id), trace_id: otelId(record.run_id, 32),
     started_at: str(m.started_at), ended_at: str(m.ended_at), duration_ms: Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, end - start) : null,
-    metadata: Object.fromEntries(['model', 'provider', 'reasoning', 'temperature_requested', 'config_hash', 'runtime_code_hash', 'image_id', 'compaction_enabled', 'threshold_tokens', 'history_context_tokens', 'file_tools_enabled', 'file_tools_implementation'].map(k => [k, metadata[k] ?? null])),
+    metadata: Object.fromEntries(['model', 'provider', 'reasoning', 'temperature_requested', 'config_hash', 'runtime_code_hash', 'image_id', 'compaction_enabled', 'threshold_tokens', 'history_context_tokens', 'file_tools_enabled', 'file_tools_implementation', 'file_tools_mode'].map(k => [k, metadata[k] ?? null])),
     task_fingerprint: digest(JSON.stringify([record.task_id, m.prompt_sha256 ?? null, m.workspace_before ?? null])),
     evaluation, telemetry_status: str(m.telemetry_status), malformed_lines: malformed, duplicate_events: duplicates, inputs,
     evidence_complete: files.length > 0 && malformed === 0 && count('model_call.completed') === m.main_calls,

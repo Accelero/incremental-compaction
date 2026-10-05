@@ -22,9 +22,15 @@ pi -e ./pi-plugins/shell-file-tools/index.ts \
 
 Omit the config flag, use `{"enabled":false}`, or omit the extension for default Pi.
 Configuration is fixed for the extension runtime; use `/reload` after changing configuration.
-There is no runtime tool-mode toggle. When enabled, bash is activated and native file
+There is no runtime tool-mode toggle. The default `mode:"bash_only"` activates bash and native file
 operations are removed from the active set and provider prompt. This is tool selection,
 not a filesystem sandbox: ordinary shell commands remain available.
+
+For the editor-only comparison, use `{"enabled":true,"mode":"edit_only"}`.
+This removes only native `edit`, adds instructions to invoke `pi-file-edit` through
+bash, and preserves the other native tools and their descriptions. Bash retains
+native output handling; image conversion and the ripgrep prerequisite apply to
+`bash_only`. Both modes use the same bundled editor and feedback channel.
 
 With telemetry/compaction, load extensions in this order:
 

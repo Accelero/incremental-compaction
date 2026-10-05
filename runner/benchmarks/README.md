@@ -76,3 +76,52 @@ shell writes/searches are bash calls and do not acquire invented logical tool
 events. A successful shell command can conceal an earlier failing command unless
 the shell propagates its status; CLI lifecycle events still record that failure.
 One paired run is descriptive and cannot establish a reliability advantage.
+
+## Ten-task editor ablation
+
+`file-tools-edit-heavy.json` runs Falcon again and nine pinned SWE-bench Verified
+issues. Reference implementations change three to six implementation files;
+solutions need not artificially match that count. The three conditions retain
+all settings except the tool surface: default Pi; only native edit removed, with
+CLI edits through bash; and the full bash-only plugin. Each task runs once per
+condition with GPT-6.1 Sol low, provider-default sampling, no compaction, and a
+1200-second budget. Luna low is configured but makes no calls.
+
+`edit-heavy-sources.json` pins source archives, patch checksums, public issue
+statements, test commands and selection evidence. Gold/test patches are fetched
+only into host artifacts outside agent workspaces and images. Dataset-server
+responses are mutable: patch checksums must match the registry. Four internal
+Django documentation-image symlinks are materialized as copies so fresh-workspace
+copying remains safe. All tasks share Python 3.9.23 and pinned dependencies.
+
+```bash
+python3 runner/benchmarks/falcon.py prepare
+python3 runner/benchmarks/edit_heavy.py prepare
+docker build -f docker/pi/Dockerfile --build-arg SOURCE_REVISION="$(git rev-parse HEAD)" -t incremental-compaction/pi:0.86.1 .
+docker build -f docker/benchmarks/edit-heavy.Dockerfile -t incremental-compaction/edit-heavy:v1 .
+python3 runner/benchmarks/edit_heavy.py controls
+python3 runner/benchmarks/falcon.py baseline --image incremental-compaction/edit-heavy:v1
+PI_IMAGE=incremental-compaction/edit-heavy:v1 PI_MODEL_CACHE_DIR=off PI_REPORT_PUBLISH=0 PI_TELEMETRY_OTEL_ENDPOINT='' bun runner/src/suite.ts configs/experiments/file-tools-edit-heavy.json
+python3 runner/benchmarks/edit_heavy.py grade artifacts/experiments/BATCH
+PI_REPORT_PUBLISH=0 bun runner/src/report.ts artifacts/experiments/BATCH
+```
+
+Before agents run, every original snapshot must fail feature tests and its public
+reference patch must pass the same selected cases. Task grading overlays pinned
+held-out tests onto an isolated copy of the agent implementation; changes to the
+agent's own tests cannot weaken those tests. Django's middleware case uses the
+focused deprecation middleware module, excluding unrelated long cache timing
+tests. All other selected modules are those touched by the dataset test patch.
+Falcon retains its existing v2 feature contract. This uses actual Verified issues
+but is **local selected-module evaluation, not official SWE-bench scoring**.
+
+Runs execute sequentially with fresh workspaces to avoid shared OAuth refresh
+races and concurrent test workloads affecting timings. Conditions are run in
+fixed order, so this single repetition does not control temporal effects. Compare
+edit execution errors separately from task correctness, parent bash errors,
+model-visible call counts and nested CLI operation timings. Reports remain local.
+
+Falcon grader v3 adds per-case event-loop isolation for Python 3.9; its seven
+behavioral assertions and lifecycle acknowledgement contract are unchanged. V2
+artifacts are retained. Before this suite, the v3 original snapshot reproduces
+six failures and the unchanged previously successful patch passes all checks.

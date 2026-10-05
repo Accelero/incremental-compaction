@@ -4,3 +4,6 @@ artifacts/
 coverage/
 docker/.env
 docker/.secrets/
+
+__pycache__/
+*.pyc
