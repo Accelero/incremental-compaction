@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "id": "file-tools-falcon-ws-sinks-codex-sol-v1",
+  "repetitions": 1,
+  "tasks": [
+    {
+      "id": "falcon-ws-sinks-multifile",
+      "repo": "../../artifacts/benchmarks/falcon-2498/repo",
+      "prompts": [
+        "Implement explicit HTTP/WebSocket sink separation in this pinned Falcon 4.0.2 repository at /workspace. This is a local multi-file feature task derived from the WebSocket sinks issue, not an official SWE-bench run. Do not look up the upstream solution.\n\nRequired behavior:\n- Add a keyword-only ws=False option to falcon.asgi.App.add_sink(). Default sinks match only HTTP; ws=True sinks match only WebSocket handshakes.\n- WebSocket sinks receive (req, ws, **named_regex_groups), with a real WebSocket object as the second argument. Support string and compiled regex prefixes. The most recently registered matching sink wins within its own protocol. Resource routes still take precedence over sinks.\n- Preserve WSGI sink behavior and HTTP sink calling conventions.\n- Add AsgiSinkWsCallable in falcon/_typing.py, following the existing sink protocols, and use the WebSocket-aware type in the ASGI sink registration API.\n- Extend the existing tests/test_sinks.py with tests for protocol isolation and successful WebSocket sink handling.\n- Extend existing docs/api/routing.rst with the new option, protocol separation, and a ws=True example.\n\nThis requires meaningful changes to at least these four existing files: falcon/asgi/app.py, falcon/_typing.py, tests/test_sinks.py, docs/api/routing.rst. Other changes are allowed when needed. Use the editor described in your tool guidance to modify existing files; do not replace it with ad-hoc Python, sed or Perl modification scripts. Ordinary shell commands are fine for creating new files. Do not artificially split edits into extra calls; batching within a file is fine.\n\nPython and pytest are already installed. Do not install dependencies or create another environment. Verify using python -m pytest tests/test_sinks.py tests/asgi/test_ws.py; keep tests runnable on pure Python without optional media packages. Finish with a concise summary."
+      ]
+    }
+  ],
+  "conditions": [
+    {
+      "id": "default-pi",
+      "provider": "openai-codex",
+      "model": "gpt-6.1-sol",
+      "reasoning": "low",
+      "tools": [
+        "read",
+        "bash",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "timeoutSeconds": 1200,
+      "compaction": {
+        "enabled": false,
+        "thresholdTokens": 0,
+        "telemetry": true,
+        "failurePolicy": "error",
+        "pipeline": [
+          {
+            "type": "terminal",
+            "enabled": false
+          },
+          {
+            "type": "llm",
+            "provider": "openai-codex",
+            "model": "gpt-6-luna",
+            "reasoning": "low",
+            "systemPrompt": "Compress this software-development history faithfully. Preserve exact code, file paths, errors, test results, pending actions, and the user request needed to continue fixing the repository.",
+            "maxOutputTokens": 1024,
+            "timeoutMs": 90000,
+            "temperature": null
+          }
+        ],
+        "historyContextTokens": 0
+      },
+      "recordContents": true,
+      "exportContents": false,
+      "nativeCompaction": false,
+      "temperature": null
+    },
+    {
+      "id": "shell-cli",
+      "provider": "openai-codex",
+      "model": "gpt-6.1-sol",
+      "reasoning": "low",
+      "tools": [
+        "read",
+        "bash",
+        "edit",
+        "write",
+        "grep",
+        "find",
+        "ls"
+      ],
+      "timeoutSeconds": 1200,
+      "compaction": {
+        "enabled": false,
+        "thresholdTokens": 0,
+        "telemetry": true,
+        "failurePolicy": "error",
+        "pipeline": [
+          {
+            "type": "terminal",
+            "enabled": false
+          },
+          {
+            "type": "llm",
+            "provider": "openai-codex",
+            "model": "gpt-6-luna",
+            "reasoning": "low",
+            "systemPrompt": "Compress this software-development history faithfully. Preserve exact code, file paths, errors, test results, pending actions, and the user request needed to continue fixing the repository.",
+            "maxOutputTokens": 1024,
+            "timeoutMs": 90000,
+            "temperature": null
+          }
+        ],
+        "historyContextTokens": 0
+      },
+      "recordContents": true,
+      "exportContents": false,
+      "nativeCompaction": false,
+      "temperature": null,
+      "fileTools": {
+        "enabled": true,
+        "telemetry": true,
+        "implementation": "pi_builtin"
+      }
+    }
+  ]
+}

@@ -153,7 +153,7 @@ services:
     env_file: [.secrets/pi.env, .secrets/provider.env]
     environment:
       PI_CREDENTIAL_DIR: /credentials
-      PI_TELEMETRY_OTEL_ENDPOINT: http://langfuse-web:3000/api/public/otel/v1/traces
+      PI_TELEMETRY_OTEL_ENDPOINT: ${PI_TELEMETRY_OTEL_ENDPOINT-http://langfuse-web:3000/api/public/otel/v1/traces}
     volumes:
       - ./.secrets/pi:/credentials
     tmpfs: ["/tmp:size=512m,mode=1777"]

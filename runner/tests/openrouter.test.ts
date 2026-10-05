@@ -14,7 +14,10 @@ test('OpenRouter setup preserves secrets and unrelated models and is repeatable'
     await setupOpenRouter(dir);
     const path = join(dir, '.secrets/pi/models.json');
     const config = JSON.parse(await readFile(path, 'utf8')) as { providers: Record<string, unknown> };
-    expect(config.providers['openai-codex']).toMatchObject({ models: [{ id: 'gpt-6-luna', api: 'openai-codex-responses' }] });
+    expect(config.providers['openai-codex']).toMatchObject({ models: [
+      { id: 'gpt-6-luna', api: 'openai-codex-responses' },
+      { id: 'gpt-6.1-sol', api: 'openai-codex-responses' },
+    ] });
     expect((config.providers.openrouter as { models: { id: string }[] }).models.map(m => m.id)).toContain('moonshotai/kimi-k3');
     config.providers.other = { models: [{ id: 'keep-me' }] };
     await writeFile(path, JSON.stringify(config));
@@ -57,5 +60,17 @@ test('Codex Luna reasoning off sends an explicit none effort on the Codex route'
     onPayload: value => { payload = value; throw new Error('Stop before network request'); },
   }).result();
   expect(payload).toMatchObject({ model: 'gpt-6-luna', reasoning: { effort: 'none' } });
+  expect(payload).not.toHaveProperty('temperature');
+});
+
+test('Codex Sol subscription requests preserve low reasoning and native sampling', async () => {
+  const definition = JSON.parse(await readFile('configs/experiments/codex-sol-models.json', 'utf8')) as Model<'openai-codex-responses'>;
+  const claims = Buffer.from(JSON.stringify({ 'https://api.openai.com/auth': { chatgpt_account_id: 'fixture-account' } })).toString('base64url');
+  let payload: unknown;
+  await streamCodex({ ...definition, provider: 'openai-codex' }, normalizeContext({ messages: [{ role: 'user', content: 'Reply OK.', timestamp: 0 }] }), {
+    apiKey: `fixture.${claims}.fixture`, reasoning: 'low',
+    onPayload: value => { payload = value; throw new Error('Stop before network request'); },
+  }).result();
+  expect(payload).toMatchObject({ model: 'gpt-6.1-sol', reasoning: { effort: 'low' } });
   expect(payload).not.toHaveProperty('temperature');
 });

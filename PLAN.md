@@ -1,10 +1,21 @@
 # Shell File Tools Implementation Plan
 
 - **Architecture:** [ARC.md](./ARC.md)
-- **Status:** Implementation complete; multi-file comparison interrupted by provider credit reservation
+- **Status:** Implementation complete; Codex subscription multi-file comparison in progress
 - **Date:** 2026-10-05
 
 ## Scope
+
+Run the same Falcon task again with `configs/experiments/file-tools-falcon-codex.json`:
+main provider `openai-codex`, model `gpt-6.1-sol`, reasoning low, provider-default
+sampling, and fresh workspaces. Keep both compaction modes disabled, Luna configured
+low but unused, the same task/grader, plugin-only condition difference and 1200-second
+budget. Use existing Pi OAuth credentials. Register the explicit model definition
+without replacing existing providers or credentials. The local Codex catalog sets
+the subscription context window to 272000; the public API model has a 128000-token
+output limit. Pi price estimates use public API reference rates and are not
+subscription charges. Record locally; disable live OTLP and report publication
+until the pending publication approval is supplied.
 
 The next comparative run replaces the one-edit freezegun task with a multi-file
 Falcon WebSocket sink feature. Use `configs/experiments/file-tools-falcon.json`,

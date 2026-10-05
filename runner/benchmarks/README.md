@@ -6,6 +6,24 @@ the grader checks meaningful changes in four files as well as behavior. Both
 conditions use Kimi K3 low reasoning, temperature 0, no compaction, and a matched
 1200-second time limit. No artificial splitting of edits is requested.
 
+The subscription follow-up keeps the same task, grader and paired conditions,
+using `openai-codex/gpt-6.1-sol` at low reasoning. Run
+`bun runner/src/openrouter.ts` to add the model while preserving existing credentials.
+Existing Pi OAuth credentials must be present in `docker/.secrets/pi/auth.json`.
+Then use `configs/experiments/file-tools-falcon-codex.json` with the same image:
+
+```bash
+PI_IMAGE=incremental-compaction/falcon-tools:v1 PI_MODEL_CACHE_DIR=off PI_REPORT_PUBLISH=0 PI_TELEMETRY_OTEL_ENDPOINT='' bun runner/src/suite.ts configs/experiments/file-tools-falcon-codex.json
+```
+
+Both conditions use provider-default sampling (explicit `temperature: null`).
+The explicit 272000-token context window matches the local Codex catalog; public
+API rates in the model definition are Pi reference estimates, not subscription
+charges. See the [model specification](https://developers.openai.com/api/docs/models/gpt-6.1-sol)
+and [subscription pricing guidance](https://learn.chatgpt.com/docs/pricing).
+The empty endpoint disables live OTLP; `PI_REPORT_PUBLISH=0` keeps derived reports
+local as well. Omitting these overrides preserves normal telemetry defaults.
+
 ```bash
 python3 runner/benchmarks/falcon.py prepare
 docker build -f docker/pi/Dockerfile --build-arg SOURCE_REVISION="$(git rev-parse HEAD)" -t incremental-compaction/pi:0.86.1 .
