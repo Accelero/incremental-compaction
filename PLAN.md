@@ -1,7 +1,7 @@
 # Shell File Tools Implementation Plan
 
 - **Architecture:** [ARC.md](./ARC.md)
-- **Status:** Implementation complete; comparative benchmark is the only remaining milestone
+- **Status:** Implementation and comparative benchmark complete; no remaining milestones
 - **Date:** 2026-10-05
 
 ## Scope
@@ -402,9 +402,9 @@ cancellation and cleanup, and unchanged omitted/disabled-plugin behavior.
   final completion evidence is indexed at
   `artifacts/file-tools-smoke/run-otFFLg/smoke.json`. These
   controlled fixtures verify integration/parity, not empirical reliability gains.
-  The comparative task benchmark is the remaining milestone.
+  The comparative task benchmark is complete below.
 
-## Remaining milestone: comparative benchmark
+## Comparative benchmark: complete
 
 Run one real task once with default Pi tools and once with the Pi-compatible shell
 CLIs. Disable incremental and native compaction in both conditions. Use matched
@@ -432,6 +432,33 @@ plugin selection and its required model-facing guidance differ.
   rebuildable report. One paired task is descriptive evidence, not a reliable
   estimate of comparative failure rates.
 
+### Comparative run evidence (2026-10-05)
+
+- Clean benchmark code revision: `1278a91ec5c66179a97517e0cd1be688812398cf`.
+  Batch: `artifacts/experiments/batch-5e036dc5-40b4-43ac-8f81-d24bb7032574`.
+  Both conditions have the same task fingerprint, runtime code hash, and image ID.
+- Kimi K3 requested low reasoning and temperature 0 in both conditions.
+  Incremental and native compaction are disabled; zero capsules and auxiliary calls.
+- Default Pi completed in 40.630 seconds: four model-visible tool calls,
+  one successful edit, zero tool errors. Native edit execution took 17.124 ms.
+- Shell CLI reached the 600-second task limit while streaming model reasoning
+  after its edit: three model-visible bash calls, one nested successful CLI edit,
+  zero tool errors. CLI operation timing was 11.357 ms; its enclosing bash call
+  took 285.282 ms. Three model requests completed and one remained unfinished;
+  unfinished-request usage is unknown. Tool event coverage is complete.
+- Both resulting fixes pass six held-out regression cases and 134 original
+  upstream tests; six upstream cases skip. The unmodified baseline fails four
+  regression cases and passes the original suite. Correctness passes independently
+  of the CLI agent's timeout; this is not an official SWE-bench score.
+- Native and CLI tool observations, counts, and CLI-to-bash nesting are verified
+  in Langfuse. Canonical JSONL, source/configuration/image hashes, baseline and
+  grading evidence, and report rebuild scripts are retained in the batch.
+- Focused report: `tool-performance.html` and `tool-performance.json` in that batch;
+  full report: `report.html`. One paired task establishes no edit-reliability gain.
+  The observed task-time difference includes model behavior and does not establish
+  a general causal tool-performance regression.
+- Repository verification: `bun run check` passes 126 tests, TypeScript, and lint.
+
 ## Scaffold completion evidence
 
 The optional package, bundled placeholders, Unix JSON feedback bridge, native Pi
@@ -450,7 +477,7 @@ are implemented. Ordinary placeholder calls return `not_implemented`; explicit
 - Real SSH host forwarding and real edit reliability comparisons were not run.
   The local Unix relay verifies the forwarded wire contract; the Pi-compatible
   editor and revised shell guidance are completed above. Comparative benchmark
-  runs are the only remaining milestone.
+  runs are completed in the comparative benchmark above.
 
 ## Verification and completion criteria for the scaffold
 
