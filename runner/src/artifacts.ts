@@ -33,7 +33,7 @@ export async function hashes(dir: string, prefix = ''): Promise<Record<string, s
   }
   return result;
 }
-export function sanitize(value: unknown, secrets: string[] = []): JsonValue {
+export function sanitize(value: unknown, secrets: string[] = [], recordContents = false): JsonValue {
   const diagnostics = (item: JsonValue): JsonValue => {
     if (Array.isArray(item)) return item.map(diagnostics);
     if (item !== null && typeof item === 'object') {
@@ -43,6 +43,6 @@ export function sanitize(value: unknown, secrets: string[] = []): JsonValue {
     }
     return item;
   };
-  return redact(diagnostics(JSON.parse(JSON.stringify(value)) as JsonValue), { values: secrets,
-    keys: ['text', 'delta', 'partial', 'arguments', 'args', 'result', 'errorMessage', 'stack', 'systemPrompt', 'prompts'] });
+  return redact(diagnostics(JSON.parse(JSON.stringify(value)) as JsonValue), { values: secrets, allowContent: recordContents,
+    keys: recordContents ? [] : ['text', 'delta', 'partial', 'arguments', 'args', 'result', 'errorMessage', 'stack', 'systemPrompt', 'prompts'] });
 }

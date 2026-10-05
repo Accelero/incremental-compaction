@@ -88,7 +88,7 @@ export async function executeTask(input: TaskInput, workspace: string, output: s
       if (event.type === 'message_end' && event.message?.role === 'assistant') {
         mainCalls++; if (['error', 'aborted'].includes(event.message.stopReason)) modelErrors++;
       }
-      io = io.then(() => appendFile(join(output, 'pi.events.redacted.jsonl'), JSON.stringify(sanitize(event, secrets)) + '\n', { mode: 0o600 }));
+      io = io.then(() => appendFile(join(output, 'pi.events.redacted.jsonl'), JSON.stringify(sanitize(event, secrets, input.condition.recordContents)) + '\n', { mode: 0o600 }));
       if (event.type === 'agent_settled') notifySettled?.();
     } catch { malformedLines++; }
   });
@@ -113,7 +113,7 @@ export async function executeTask(input: TaskInput, workspace: string, output: s
     // Copy only redacted session evidence out of the transient Pi home.
     const sessions = await readdir(join(temp, 'sessions'), { recursive: true }).catch(() => [] as string[]);
     for (const name of sessions.filter(n => n.endsWith('.jsonl'))) {
-      const rows = (await readFile(join(temp, 'sessions', name), 'utf8')).trim().split('\n').map(line => sanitize(JSON.parse(line), secrets));
+      const rows = (await readFile(join(temp, 'sessions', name), 'utf8')).trim().split('\n').map(line => sanitize(JSON.parse(line), secrets, input.condition.recordContents));
       await writeJson(join(output, 'sessions', `${digest(name).slice(0,16)}.json`), rows);
     }
     if (credentialDir && !input.condition.fixture) {

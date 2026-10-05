@@ -6,6 +6,14 @@
 
 ## Scope
 
+Follow-up correction complete: native Pi stream and copied session artifacts honor
+`recordContents`, including unfinished requests, while retaining secret redaction.
+Omitted or disabled recording keeps content masked; canonical export remains
+separately controlled. Synthetic timeout tests cover both recording modes.
+`bun run check` passes 128 tests; the network-free container smoke passes at
+`artifacts/stream-recording-smoke/run-08fa3b66-5b72-4988-a25f-3371397a1c58/smoke.json`.
+The paid comparison was not rerun; its previously redacted deltas cannot be recovered.
+
 The previous implementation plan is closed. This document covers the next requested
 feature: an independently installable vanilla Pi plugin that switches file operations
 from Pi's built-in tools to bash, with bundled CLIs for read/edit and ordinary shell

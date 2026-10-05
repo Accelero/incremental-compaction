@@ -283,6 +283,15 @@ observation, preventing duplicate token accounting. Content records share call,
 tool, session and run identifiers with metadata events. Events exceeding the
 recording size limit are rejected visibly, never silently truncated.
 
+The runner's native Pi stream and copied session artifacts obey the same
+`recordContents` switch. Opt-in retains streaming deltas, partial messages, and
+tool/message content with credential and configured-secret redaction. Stream
+events are appended as received and drained during task finalization, so an
+unfinished request retains its received content after timeout or cancellation.
+These artifacts stay local; `exportContents` only authorizes canonical telemetry
+content export. A partial stream is source evidence, not a completed response or
+an authoritative usage report. Manifest configuration remains content-redacted.
+
 ### Extension loading
 
 Extensions load in this order:
