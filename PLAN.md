@@ -1,7 +1,7 @@
 # Shell File Tools Implementation Plan
 
 - **Architecture:** [ARC.md](./ARC.md)
-- **Status:** Implementation complete; multi-file comparative benchmark in progress
+- **Status:** Implementation complete; multi-file comparison interrupted by provider credit reservation
 - **Date:** 2026-10-05
 
 ## Scope
@@ -17,13 +17,27 @@ Grade the explicit local task contract with held-out tests and selected original
 Falcon test modules; preserve native streamed reasoning and separate edit events
 from enclosing bash calls. This is not an official SWE-bench evaluation.
 
+The attempted pair is recorded at
+`artifacts/experiments/batch-c2a7fe18-4773-44a3-902a-cfb5981ca4e5/tool-performance.html`
+against benchmark setup commit `eded326`. Both conditions ended with OpenRouter
+HTTP 402 (`payment_required`), so the comparison remains incomplete. Default Pi
+applied seven edits without edit errors; the CLI condition completed four reads
+and reached no edits. Neither interrupted workspace meets the full task contract.
+Do not compare edit failure rates or completion times from this partial pair.
+Actual requests verify Kimi K3 low reasoning and temperature 0, zero auxiliary
+calls, and preserved streamed reasoning. Baseline tests reproduce six failures
+among seven held-out cases and pass 232 original tests (four skips).
+Resume with fresh matched workspaces once the provider can accept the configured
+requests. `bun run check` passes 129 tests for the new benchmark setup.
+
 Follow-up correction complete: native Pi stream and copied session artifacts honor
 `recordContents`, including unfinished requests, while retaining secret redaction.
 Omitted or disabled recording keeps content masked; canonical export remains
 separately controlled. Synthetic timeout tests cover both recording modes.
 `bun run check` passes 128 tests; the network-free container smoke passes at
 `artifacts/stream-recording-smoke/run-08fa3b66-5b72-4988-a25f-3371397a1c58/smoke.json`.
-The paid comparison was not rerun; its previously redacted deltas cannot be recovered.
+The original freezegun comparison was not rerun; its previously redacted deltas
+cannot be recovered. The Falcon attempt above exercises the recording correction.
 
 The previous implementation plan is closed. This document covers the next requested
 feature: an independently installable vanilla Pi plugin that switches file operations
