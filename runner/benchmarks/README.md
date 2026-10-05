@@ -104,6 +104,7 @@ python3 runner/benchmarks/falcon.py baseline --image incremental-compaction/edit
 PI_IMAGE=incremental-compaction/edit-heavy:v1 PI_MODEL_CACHE_DIR=off PI_REPORT_PUBLISH=0 PI_TELEMETRY_OTEL_ENDPOINT='' bun runner/src/suite.ts configs/experiments/file-tools-edit-heavy.json
 python3 runner/benchmarks/edit_heavy.py grade artifacts/experiments/BATCH
 PI_REPORT_PUBLISH=0 bun runner/src/report.ts artifacts/experiments/BATCH
+PYTHONDONTWRITEBYTECODE=1 python3 runner/benchmarks/edit_heavy_report.py artifacts/experiments/BATCH
 ```
 
 Before agents run, every original snapshot must fail feature tests and its public
@@ -125,3 +126,9 @@ Falcon grader v3 adds per-case event-loop isolation for Python 3.9; its seven
 behavioral assertions and lifecycle acknowledgement contract are unchanged. V2
 artifacts are retained. Before this suite, the v3 original snapshot reproduces
 six failures and the unchanged previously successful patch passes all checks.
+
+The tool report also audits successful editor events against existing-file changes.
+It flags direct shell appends and native writes separately; generated/new files do
+not acquire invented editor calls. Runtime verification checks every recorded
+main request for low reasoning, default sampling and the expected tool set, plus
+CLI parent correlation, socket diagnostics and zero auxiliary/capsule calls.

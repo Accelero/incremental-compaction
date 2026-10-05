@@ -29,3 +29,32 @@ class GraderContracts(unittest.TestCase):
             root = Path(directory)
             (root / 'tests.xml').write_text('<testsuite><testcase classname="C" name="a"/><testcase classname="C" name="b"><failure/></testcase><testcase classname="C" name="c"><error/></testcase><testcase classname="C" name="d"><skipped/></testcase></testsuite>')
             self.assertEqual([c['status'] for c in outcomes(root)], ['passed', 'failed', 'error', 'skipped'])
+
+
+class EditorAuditContracts(unittest.TestCase):
+    def test_redacted_input_uses_successful_result_paths_and_flags_other_changes(self):
+        import json
+        from edit_heavy_audit import audit_paths
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / 'condition/1/task/output'
+            output.mkdir(parents=True)
+            (output / 'telemetry').mkdir()
+            (root / 'manifest.json').write_text(json.dumps({'tasks': [
+                {'task_id': 'task', 'condition_id': 'condition', 'manifest': 'condition/1/task/output/manifest.json'}]}))
+            (output / 'manifest.json').write_text(json.dumps({
+                'workspace_before': {'source.py': 'old', 'test.py': 'old'},
+                'workspace_after': {'source.py': 'new', 'test.py': 'new'}}))
+            (output / 'pi.events.redacted.jsonl').write_text('')
+            events = [
+                {'event_type': 'tool_call.completed', 'payload': {
+                    'invocation_surface': 'cli', 'tool_name': 'edit', 'is_error': False,
+                    'feedback': {'input': '[REDACTED]', 'result': {'files': [{'path': '/workspace/source.py'}]}}}},
+                {'event_type': 'tool_call.completed', 'payload': {
+                    'invocation_surface': 'cli', 'tool_name': 'edit', 'is_error': True,
+                    'feedback': {'result': {'files': [{'path': 'test.py'}]}}}},
+            ]
+            (output / 'telemetry/events.jsonl').write_text('\n'.join(json.dumps(e) for e in events))
+            row = audit_paths(root)[0]
+            self.assertEqual(row['edited_existing_files'], ['source.py'])
+            self.assertEqual(row['changes_without_successful_editor_event'], ['test.py'])
