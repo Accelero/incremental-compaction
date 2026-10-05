@@ -39,6 +39,9 @@ held-out behavior/type checks run in isolated grading containers. Optional media
 and compiled-extension tests skip. Four meaningful existing-file changes are an
 additional task requirement. This contract is a local feature task derived from
 the WebSocket sink issue, not the original upstream patch or an official score.
+Grader v2 holds WebSocket responders open until a client acknowledgement, so
+automatic close on handler return does not race the simulator's client read.
+It writes `baseline-v2` and `evaluation-v2`; prior v1 outputs remain available.
 
 ## Initial single-edit task
 

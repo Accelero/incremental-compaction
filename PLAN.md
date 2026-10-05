@@ -17,6 +17,13 @@ output limit. Pi price estimates use public API reference rates and are not
 subscription charges. Record locally; disable live OTLP and report publication
 until the pending publication approval is supplied.
 
+Grader correction: v1 allowed WebSocket responders to return immediately after
+sending, which closes Falcon's simulated connection before the client reads.
+Version v2 holds the connection until a client acknowledgement. Regrade unchanged
+workspaces, preserving v1 outputs; do not interpret those three v1 failures as
+agent patch defects. Verify the lifecycle on an unmodified native WebSocket route
+and reproduce the same six baseline feature failures before accepting v2 results.
+
 The next comparative run replaces the one-edit freezegun task with a multi-file
 Falcon WebSocket sink feature. Use `configs/experiments/file-tools-falcon.json`,
 Falcon 4.0.2 commit `4ac5ec6ff6c7502873bdb3b4d79af5c960126028`, and meaningful

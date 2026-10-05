@@ -104,8 +104,8 @@ def grade(workspace, output, image):
             changed = "".join(original.split()) != "".join(submitted.split()) and re.search(r"ws\s*=\s*True", submitted) is not None
         required_changes[name] = changed
     evaluation = {"resolved": all(c["exit_code"] == 0 for c in checks.values()) and all(required_changes.values()),
-                  "evaluator": "falcon-ws-sinks/v1",
-                  "scope": "Seven held-out WebSocket sink cases, pinned original sink/WebSocket test modules, submitted sink tests, and four meaningful existing-file changes. Optional media/compiled extensions skip. Not an official SWE-bench score.",
+                  "evaluator": "falcon-ws-sinks/v2",
+                  "scope": "Seven lifecycle-synchronized held-out WebSocket sink cases, pinned original sink/WebSocket test modules, submitted sink tests, and four meaningful existing-file changes. Optional media/compiled extensions skip. Not an official SWE-bench score.",
                   "required_file_changes": required_changes,
                   "source_revision": REVISION, "image_id": image_id,
                   "grader_sha256": hashlib.sha256(GRADER.read_bytes()).hexdigest(),
@@ -123,7 +123,7 @@ def main():
     if args.action == "prepare":
         prepare()
     elif args.action == "baseline":
-        result = grade(SOURCE / "repo", SOURCE / "baseline", args.image)
+        result = grade(SOURCE / "repo", SOURCE / "baseline-v2", args.image)
         expected = result["checks"]["regression"]
         if expected != {"exit_code": 1, "tests": 7, "failures": 6, "errors": 0, "skipped": 0}:
             raise ValueError("Baseline did not reproduce the expected sink failures")
@@ -138,7 +138,11 @@ def main():
         for record in manifest["tasks"]:
             output = (batch / record["manifest"]).parent
             workspace = output.parent / "workspace"
-            result = grade(workspace, output / "evaluation", args.image)
+            original = output / "evaluation.json"
+            if (original.exists() and not (output / "evaluation-v1.json").exists()
+                    and json.loads(original.read_text()).get("evaluator") == "falcon-ws-sinks/v1"):
+                shutil.copy2(original, output / "evaluation-v1.json")
+            result = grade(workspace, output / "evaluation-v2", args.image)
             write_json(output / "evaluation.json", result)
             print(record["condition_id"], json.dumps(result["checks"]))
 

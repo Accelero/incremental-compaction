@@ -66,12 +66,14 @@ def test_websocket_sink_named_groups_and_last_registration(compiled):
         seen.append('old')
         await ws.accept()
         await ws.send_text('old:' + name)
+        assert await ws.receive_text() == 'ack'
 
     async def newer(req, ws, name):
         assert isinstance(ws, falcon.asgi.WebSocket)
         seen.append(name)
         await ws.accept()
         await ws.send_text('new:' + name)
+        assert await ws.receive_text() == 'ack'
 
     prefix = r'/fallback/(?P<name>[^/]+)$'
     if compiled:
@@ -84,6 +86,7 @@ def test_websocket_sink_named_groups_and_last_registration(compiled):
         async with testing.ASGIConductor(app) as client:
             async with client.simulate_ws('/fallback/alice') as ws:
                 assert await ws.receive_text() == 'new:alice'
+                await ws.send_text('ack')
 
     run(scenario())
     assert seen == ['alice']
@@ -94,10 +97,12 @@ def test_resource_route_precedes_websocket_sink():
         async def on_websocket(self, req, ws, name):
             await ws.accept()
             await ws.send_text('route:' + name)
+            assert await ws.receive_text() == 'ack'
 
     async def sink(req, ws, name):
         await ws.accept()
         await ws.send_text('sink:' + name)
+        assert await ws.receive_text() == 'ack'
 
     app = falcon.asgi.App()
     app.add_sink(sink, r'/fallback/(?P<name>[^/]+)$', ws=True)
@@ -107,6 +112,7 @@ def test_resource_route_precedes_websocket_sink():
         async with testing.ASGIConductor(app) as client:
             async with client.simulate_ws('/fallback/alice') as ws:
                 assert await ws.receive_text() == 'route:alice'
+                await ws.send_text('ack')
 
     run(scenario())
 
