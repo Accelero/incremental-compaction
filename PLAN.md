@@ -1,10 +1,21 @@
 # Shell File Tools Implementation Plan
 
 - **Architecture:** [ARC.md](./ARC.md)
-- **Status:** Implementation and comparative benchmark complete; no remaining milestones
+- **Status:** Implementation complete; multi-file comparative benchmark in progress
 - **Date:** 2026-10-05
 
 ## Scope
+
+The next comparative run replaces the one-edit freezegun task with a multi-file
+Falcon WebSocket sink feature. Use `configs/experiments/file-tools-falcon.json`,
+Falcon 4.0.2 commit `4ac5ec6ff6c7502873bdb3b4d79af5c960126028`, and meaningful
+changes to existing implementation, typing, test, and documentation files. Both
+conditions use Kimi K3 low reasoning, temperature 0, a 1200-second task budget,
+content recording enabled, and both compaction modes disabled. Luna's configured
+auxiliary reasoning remains low; no auxiliary call is made in this comparison.
+Grade the explicit local task contract with held-out tests and selected original
+Falcon test modules; preserve native streamed reasoning and separate edit events
+from enclosing bash calls. This is not an official SWE-bench evaluation.
 
 Follow-up correction complete: native Pi stream and copied session artifacts honor
 `recordContents`, including unfinished requests, while retaining secret redaction.
