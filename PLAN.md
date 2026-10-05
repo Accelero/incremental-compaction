@@ -1,7 +1,7 @@
 # Shell File Tools Implementation Plan
 
 - **Architecture:** [ARC.md](./ARC.md)
-- **Status:** Implementation complete; Codex subscription multi-file comparison in progress
+- **Status:** Implementation and Codex subscription multi-file comparison complete
 - **Date:** 2026-10-05
 
 ## Scope
@@ -24,6 +24,30 @@ workspaces, preserving v1 outputs; do not interpret those three v1 failures as
 agent patch defects. Verify the lifecycle on an unmodified native WebSocket route
 and reproduce the same six baseline feature failures before accepting v2 results.
 
+The subscription pair is complete at
+`artifacts/experiments/batch-9e352524-67df-4243-8fef-359517e62b0e/tool-performance.html`.
+Runtime code is `536d1f8`; corrected grader code is `eb1ab22`. Both runs completed
+and their unchanged patches pass all seven v2 held-out cases, 232 applicable
+original tests (four skips), 29 submitted sink tests, and all four required file
+changes. The native WebSocket lifecycle control passes on unmodified Falcon.
+
+- Default Pi: 141.132 seconds, 19 model requests, 28 model-visible tool calls,
+  eight successful edits across five existing files; zero edit execution errors.
+- CLI: 96.448 seconds, seven model requests, six model-visible bash calls,
+  six successful edits across five existing files and six CLI reads; zero CLI errors.
+- All 12 CLI operations have completed events and valid parent bash correlations;
+  no feedback diagnostics. Both recordings have complete tool coverage, low
+  reasoning, provider-default sampling, zero auxiliary/compaction calls, and
+  disabled export. The CLI grouped four edits in one editor-only bash call;
+  later edit/bash calls also contain pytest, so keep those timing boundaries separate.
+- This single pair is descriptive, with no evidence of a lower edit failure rate.
+  CLI finished earlier in this run; model requests, batching, exploration and tests
+  differ, so the result does not establish a general causal tool-speed advantage.
+- Both original v1 grades and corrected v2 grades are retained. The prior Kimi
+  attempt was also regraded: its saved native patch passes, while CLI stayed
+  unmodified; both agent runs still ended with HTTP 402.
+- `bun run check` passes 131 tests, TypeScript and lint. Reports remain local.
+
 The next comparative run replaces the one-edit freezegun task with a multi-file
 Falcon WebSocket sink feature. Use `configs/experiments/file-tools-falcon.json`,
 Falcon 4.0.2 commit `4ac5ec6ff6c7502873bdb3b4d79af5c960126028`, and meaningful
@@ -40,7 +64,9 @@ The attempted pair is recorded at
 against benchmark setup commit `eded326`. Both conditions ended with OpenRouter
 HTTP 402 (`payment_required`), so the comparison remains incomplete. Default Pi
 applied seven edits without edit errors; the CLI condition completed four reads
-and reached no edits. Neither interrupted workspace meets the full task contract.
+and reached no edits. Corrected grader v2 passes the saved native patch; the
+unmodified CLI workspace fails six of seven held-out cases. Original v1 grades
+included three invalid lifecycle failures and are retained with the correction.
 Do not compare edit failure rates or completion times from this partial pair.
 Actual requests verify Kimi K3 low reasoning and temperature 0, zero auxiliary
 calls, and preserved streamed reasoning. Baseline tests reproduce six failures
