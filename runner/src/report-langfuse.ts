@@ -11,7 +11,7 @@ async function request(config: Connection, path: string, method = 'GET', body?: 
 export function scores(task: TaskReport, report: Report) {
   const values: Record<string, number | null> = {
     main_requests: task.main.calls, auxiliary_requests: task.aux.calls, pi_turns: task.turns, user_turns: task.user_turns,
-    tool_calls: task.tool_calls, tool_failures: task.tool_failures, task_duration_ms: task.duration_ms,
+    tool_calls: task.tool_calls, tool_failures: task.tool_failures, cli_tool_calls: task.cli_tool_calls, cli_tool_failures: task.cli_tool_failures, task_duration_ms: task.duration_ms,
     context_mean_tokens: task.main.context.mean, context_max_tokens: task.main.context.max, context_p95_tokens: task.main.context.p95,
     context_missing_calls: task.main.context.missing, usage_issue_calls: task.main.usage_issue_calls + task.aux.usage_issue_calls,
     compression_attempts: task.compression.known ? task.compression.attempts : null,

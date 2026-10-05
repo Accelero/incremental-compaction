@@ -20,6 +20,10 @@ export async function setupOpenRouter(directory: string) {
   provider.models ??= [];
   const model = JSON.parse(await readFile(resolve(import.meta.dir, '../../configs/experiments/openrouter-models.json'), 'utf8')) as { id: string };
   if (!provider.models.some(m => m.id === model.id)) provider.models.push(model);
+  const codex = config.providers['openai-codex'] ??= {};
+  codex.models ??= [];
+  const luna = JSON.parse(await readFile(resolve(import.meta.dir, '../../configs/experiments/codex-models.json'), 'utf8')) as { id: string };
+  if (!codex.models.some(m => m.id === luna.id)) codex.models.push(luna);
   await writeFile(path, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
   await chmod(path, 0o600);
   const envPath = join(directory, '.secrets/provider.env');
@@ -32,5 +36,5 @@ export async function setupOpenRouter(directory: string) {
 
 if (import.meta.main) {
   await setupOpenRouter(resolve(import.meta.dir, '../../docker'));
-  console.log('OpenRouter configured. Set OPENROUTER_API_KEY in docker/.secrets/provider.env; existing credentials were preserved.');
+  console.log('OpenRouter and Codex Luna models configured; existing credentials were preserved. Set OPENROUTER_API_KEY for Kimi and import Pi OAuth credentials for Codex compaction.');
 }

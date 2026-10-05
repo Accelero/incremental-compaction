@@ -26,11 +26,12 @@ The initial platform uses four complementary systems:
 - **Parquet** as the deterministic, analysis-optimized representation of JSONL.
 - **A repository-owned benchmark runner** as the execution, timeout, cancellation, budget, and intervention controller.
 
-The agent runtime is vanilla Pi with three project extensions:
+The agent runtime is vanilla Pi with three base extensions and an optional tool experiment:
 
 - **`telemetry-core`** is the domain-agnostic telemetry platform. It validates generic event/metric structure, enriches envelopes, owns the canonical JSONL writer, and optionally exports the same events through configurable OpenTelemetry projections. Any plugin supporting the protocol can submit events; Pi/model-specific fields are not required.
 - **`pi-telemetry`** adapts native Pi lifecycle events into the telemetry protocol. It contains no persistence or exporter implementation.
 - **`incremental-compaction`** implements the experimental strategy and optionally emits auxiliary-model, capsule, reconstruction, and retrieval events through the same protocol.
+- **`shell-file-tools`** optionally replaces native file operations with bundled shell CLIs and bridges structured feedback into Pi and the same telemetry protocol.
 
 Extensions communicate through Pi's shared `pi.events` bus on a versioned channel. Producers are independent of the configured sinks. When `telemetry-core` is absent or disabled, telemetry emission is a no-op and must not change Pi or compaction behavior.
 
@@ -77,6 +78,48 @@ The canonical event must be durably appended before it is exported to Langfuse. 
 - **The benchmark runner is the control plane.** Immediate cancellation and safety decisions do not depend on delayed dashboard alerts.
 
 ## Extension architecture
+
+### Optional shell file tools (2026-10-05)
+
+`pi-plugins/shell-file-tools` is an independently installable experimental
+extension. An explicit configuration enables it after telemetry-core and
+pi-telemetry; incremental compaction remains independently selectable. Without
+configuration, or with `enabled: false`, it does not register overrides, change
+tools/prompts, or start IPC. Enabled sessions remove native read/edit/write/grep/
+find/ls from the active tool set and wrap bash through public Pi tool factories.
+Bundled Node-backed shell CLIs are placed on PATH only in child shell environments.
+
+The next implementation defined in `PLAN.md` keeps bundled read/edit CLIs and uses
+ordinary bash commands for write, grep, find, and ls operations. Native tools for
+those operations are removed from the enabled surface; prompt guidance directs
+content search and file discovery to `rg`, which must be available on the child
+shell PATH. PowerShell is also removed from the enabled tool set and prompt, with
+no replacement. The scaffold currently still bundles a write placeholder and has
+not yet implemented that PowerShell removal. The first real editor mirrors pinned
+Pi 0.86.1 semantics; alternative algorithms follow verified parity. Ordinary shell
+commands do not produce fabricated CLI-operation events. The optional feedback
+socket remains independent of execution and file-operation state.
+
+The extension owns a private per-session Unix stream socket and validates
+versioned NDJSON feedback. A harness-issued command ID maps CLI operation IDs to
+the enclosing shell call. Each operation has its own tool-call ID; acknowledgement,
+progress and content events never count as additional executions. The socket
+supports OpenSSH stream-local forwarding without changing the wire protocol;
+remote execution/install/tunnel orchestration remains the caller's responsibility.
+CLI discovery, feedback, and delivery acknowledgements are bounded and optional.
+Disconnected or absent sockets never change file-operation output or exit codes.
+
+Metadata is recorded in native Pi custom data entries and attached to shell tool
+details for rendering. It is not sent as custom conversation messages. Optional
+diff/preview content stays in bounded transient renderer state unless explicitly
+authorized through existing telemetry content recording/export flags. Sanitization
+occurs before session persistence and producer emission. Only telemetry-core writes
+telemetry sinks. The plugin submits standard `tool_call.started/completed` events
+on `experiment:telemetry:v1`, with CLI surface/implementation/version and parent
+shell correlation. Native Pi telemetry marks the corresponding native surface.
+Reports select logical operations by implementation, keep parent shell counts
+separate, and treat incomplete feedback as unknown. Synthetic fixture/stub calls
+qualify instrumentation only and never support an edit reliability claim.
 
 ### Telemetry protocol
 
@@ -235,6 +278,7 @@ Extensions load in this order:
 1. telemetry-core
 2. pi-telemetry
 3. incremental-compaction
+4. shell-file-tools (optional)
 ```
 
 Producers do not emit during factory registration. Runtime emission begins at `session_start` or later, after `telemetry-core` has subscribed to the event channel.
@@ -623,7 +667,10 @@ Explicit experiment sampling is owned by the runner, not telemetry: an optional
 runner extension sets the main request temperature through Pi's public
 `before_provider_request` API before telemetry observes the request. Auxiliary
 sampling is explicit in each compaction LLM block. The experiment runner defaults both temperatures to zero; standalone Pi/plugin
-usage preserves provider defaults on omission. Recorded settings describe requests, not verified provider acceptance.
+usage preserves provider defaults on omission. Explicit `temperature: null` on a
+condition or auxiliary block omits the parameter and preserves provider defaults;
+this is required for Codex Luna, which rejects temperature. Recorded settings
+describe requests, not verified provider acceptance.
 
 #### Deterministic payload preprocessing (2026-09-25)
 

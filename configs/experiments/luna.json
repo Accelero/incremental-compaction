@@ -48,14 +48,14 @@
             "systemPrompt": "Summarize the synthetic notes briefly.",
             "maxOutputTokens": 64,
             "timeoutMs": 30000,
-            "temperature": 0
+            "temperature": null
           }
         ],
         "historyContextTokens": 0
       },
       "recordContents": true,
       "exportContents": true,
-      "temperature": 0
+      "temperature": null
     },
     {
       "id": "incremental",
@@ -83,14 +83,14 @@
             "systemPrompt": "Summarize the synthetic notes briefly.",
             "maxOutputTokens": 64,
             "timeoutMs": 30000,
-            "temperature": 0
+            "temperature": null
           }
         ],
         "historyContextTokens": 0
       },
       "recordContents": true,
       "exportContents": true,
-      "temperature": 0
+      "temperature": null
     }
   ]
 }

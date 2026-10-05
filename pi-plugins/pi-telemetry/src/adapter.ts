@@ -144,7 +144,7 @@ export function registerTelemetry(pi: ExtensionAPI, options: TelemetryOptions = 
   }));
   pi.on("tool_execution_start", safe(event => {
     tools.set(event.toolCallId, { started: now(), updates: 0, modelCallId: lastCallId });
-    emit("tool_call.started", { tool_name: event.toolName, argument_json_bytes: jsonBytes(event.args) },
+    emit("tool_call.started", { tool_name: event.toolName, actual_tool_name: event.toolName, invocation_surface: "native", implementation: "pi_builtin", implementation_version: VERSION, argument_json_bytes: jsonBytes(event.args) },
       { tool_call_id: event.toolCallId, model_call_id: lastCallId });
   }));
   pi.on("tool_execution_update", safe(event => {
@@ -158,6 +158,7 @@ export function registerTelemetry(pi: ExtensionAPI, options: TelemetryOptions = 
       body: JSON.parse(JSON.stringify(event.result)) as JsonObject }, { tool_call_id: event.toolCallId, model_call_id: tool?.modelCallId }, true);
     emit("tool_call.completed", {
       tool_name: event.toolName, is_error: event.isError,
+      actual_tool_name: event.toolName, invocation_surface: "native", implementation: "pi_builtin", implementation_version: VERSION,
       duration_ms: tool ? now() - tool.started : null,
       update_count: tool?.updates ?? null, result_json_bytes: jsonBytes(event.result),
       nested_usage: null,

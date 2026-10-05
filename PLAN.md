@@ -1,513 +1,432 @@
-# Incremental Compaction Implementation Plan
+# Shell File Tools Implementation Plan
 
-- **Plan ID:** DES-IMP-001
-- **Architecture:** [DES-OBS-001](./ARC.md)
-- **Status:** Proposed execution plan
-- **Date:** 2026-09-20
+- **Architecture:** [ARC.md](./ARC.md)
+- **Status:** Scaffold complete; next implementation is Pi-compatible CLI editing and shell guidance
+- **Date:** 2026-10-05
 
-## Objective
+## Scope
 
-Build a reproducible vanilla-Pi benchmark platform with three extensions:
+The previous implementation plan is closed. This document covers the next requested
+feature: an independently installable vanilla Pi plugin that switches file operations
+from Pi's built-in tools to bash, with bundled CLIs for read/edit and ordinary shell
+commands for writing, searching, finding files, and listing directories.
 
-```text
-telemetry-core
-pi-telemetry
-incremental-compaction
+The first implementation prepares the plugin, tool selection, prompt guidance,
+CLI placeholders, and a separate feedback channel. That scaffold is complete. The
+first real editor will mirror the installed vanilla Pi 0.86.1 edit behavior so the
+initial comparison changes the invocation surface while keeping the edit algorithm
+the same. Alternative edit algorithms come after this parity implementation.
+
+## Required behavior
+
+- Add `pi-plugins/shell-file-tools/` as an independently installable Pi package.
+- Ship the shell CLI executables inside that package. They must not depend on
+  separately installed project-specific CLI tools.
+- Make the plugin explicitly selectable per experiment, independently of telemetry
+  and incremental compaction. Omitting or disabling it preserves default Pi tools,
+  prompts, shell environment, and behavior.
+- When enabled, shadow the built-in file-operation tool surface and direct the
+  agent to perform file operations through `bash`. Remove native `read`, `edit`,
+  `write`, `grep`, `find`, `ls`, and `powershell` from the active tool set and prompt.
+  Do not provide a PowerShell replacement; retain unrelated custom tools.
+- Keep bundled read/edit CLIs in scope. Use ordinary shell commands for write,
+  grep, find, and ls operations; do not add dedicated CLI wrappers for those four
+  operations. Retire the scaffold's `pi-file-write` placeholder from the exposed
+  command surface in the next implementation.
+- Adapt the tool context and system prompt to describe the available shell commands,
+  and explain the bundled editor's arguments, batching, results, and errors. Direct
+  the model to call it through `bash`; remove conflicting native tool guidance and
+  replace placeholder wording once real implementations are available.
+- Tell the model to use `rg` for content search and `rg --files` for file discovery,
+  with documented glob/hidden/ignored-file options when needed. Explain ordinary
+  shell writing (for example a quoted heredoc/redirection) and directory listing.
+- Require ripgrep on the agent shell's PATH in local and container execution. The
+  current host has `rg` 15.2.0; `docker/pi/Dockerfile` already installs `ripgrep`.
+  Verify availability inside actual Pi bash executions in both environments and
+  document local installation requirements when it is absent.
+- Put the bundled CLIs on PATH in the agent's shell executions. Keep session-specific
+  environment changes scoped to that Pi session and its child processes.
+- Keep stdout for command output, stderr for errors, and exit codes for success or
+  failure. Do not mix feedback events into stdin, stdout, or stderr.
+- Preserve binary pipes and redirections. Recognize a single complete supported
+  image in captured bash stdout and translate it through native Pi image handling;
+  mixed output remains text. Audio and video attachments are out of scope.
+- CLIs also work as standalone commands outside Pi. Socket discovery and feedback
+  are optional; missing environment variables or an unavailable socket must not
+  crash the CLI, block the operation, or require a running harness.
+- Provide a separate local channel from CLI processes back to the running Pi plugin.
+  It must support human feedback such as file-read notices and edit diffs while the
+  agent continues to receive normal CLI output.
+- Make feedback visible in the Pi session without adding feedback-only messages to
+  the model's conversation. Support interactive display and headless session evidence.
+- Route optional telemetry through `experiment:telemetry:v1`; only telemetry-core
+  writes telemetry sinks. Redact sensitive data before persistence/export. File
+  contents and diffs require the stack's explicit content-recording policy.
+
+## CLI-to-Pi feedback channel
+
+### Transport and discovery
+
+Use a local Unix domain socket for the initial Linux/container implementation.
+The plugin owns the listener; CLI processes are clients. This channel carries
+feedback only and never requests permission to perform or delegates file edits
+to the harness. The CLI remains responsible for the file operation.
+
+- Create one socket per enabled Pi session in a private temporary directory
+  (directory mode `0700`, socket mode `0600`). Do not share a global socket.
+- Inject `PI_FILE_TOOLS_SOCKET` and a harness-issued
+  `PI_FILE_TOOLS_COMMAND_ID` into each shell invocation, alongside the bundled CLI
+  PATH entry. Do not modify the parent process's global environment.
+- Outside Pi, neither variable is required. If discovery/correlation information
+  is absent, skip feedback and execute the command normally. A configured socket
+  that is missing, inaccessible, stale, or disconnected is also nonfatal.
+- Map the command ID to Pi's shell tool-call ID in the harness. A single shell
+  command may launch several CLIs; each CLI operation has its own operation ID.
+  Parallel commands must retain their own correlation. Interactive user shell
+  invocations, if supported, receive command IDs without fabricated model tool IDs.
+- Close the listener and connections and remove temporary resources on shutdown,
+  reload, or disable. Start a fresh listener when the session changes. Limit
+  connections and pending events and bound connection/acknowledgement waits.
+
+### SSH forwarding
+
+Support the same wire contract over OpenSSH Unix socket forwarding. For local Pi
+and remote CLIs, use `ssh -R remote_socket:local_socket`; for remote Pi and local
+CLIs, use `ssh -L local_socket:remote_socket`. The operator provides private socket
+directories, permitted SSH forwarding, the bundled CLIs/Node runtime on the CLI
+host, and explicit socket path/command-ID environment propagation. The plugin
+does not manage remote hosts or SSH connections. Validate forwarded-path behavior
+with a Unix stream relay in local tests; real SSH deployment remains an operator
+integration check. Tunnel loss follows the same nonfatal standalone behavior.
+
+### Wire contract
+
+Use UTF-8 newline-delimited JSON over the socket. Handle split reads and multiple
+frames per read. The contract is independent of the eventual CLI argument syntax
+and edit algorithm.
+
+Each event includes protocol `version`, unique `event_id`, `command_id`,
+`operation_id`, `operation` (such as `read` or `edit`), and `phase`
+(`started`, `updated`, `completed`, or `failed`), plus a timestamp and per-operation
+sequence number. Tool presentation is structured JSON, not a preformatted log
+string: Pi must have enough information to reconstruct a typical tool entry in
+both the session log and the live terminal feed.
+Completed events describe operations that actually succeeded. Placeholder
+operations report failure with `not_implemented`; they never emit successful
+read/edit events.
+
+Define and validate a versioned JSON Schema covering these fields:
+
+| Field group | Information supplied to Pi |
+| --- | --- |
+| Identity | Event/command/operation IDs, CLI name and implementation, operation kind, timestamp, sequence number; harness supplies session and shell tool-call correlation |
+| Presentation | Tool label, concise input summary, presentation kind such as `read` or `edit`; Pi owns colors, icons, layout, and collapsed/expanded rendering |
+| Input | Structured non-content parameters, working directory, affected file paths and requested line/byte ranges; future implementation-specific parameters require explicit schema additions |
+| Progress | Running state, completed/total work when known, concise progress summary; unknown counts stay unknown |
+| Result | Success/error/cancelled status, exit code, elapsed time, output summary, returned read ranges/counts, and per-file edit actions and change statistics |
+| Error | Stable error code and bounded user-facing message, with relevant file/location when available; exclude credentials and private stack traces |
+| Content | Optional read previews, edit diffs, and content-bearing arguments/results, identified separately from metadata and subject to recording policy |
+
+Require the applicable fields for each event phase and operation. A terminal event
+must stand on its own for display if its start/update event was not delivered.
+Support multiple affected files and multiple operations within one shell call.
+Do not require irrelevant fields or invent values for unavailable information.
+
+Example terminal event from the initial stub:
+
+```json
+{
+  "version": 1,
+  "event_id": "evt_unique",
+  "command_id": "cmd_from_harness",
+  "operation_id": "op_unique",
+  "sequence": 2,
+  "timestamp": "2026-10-05T12:00:00Z",
+  "tool": "pi-file-edit",
+  "operation": "edit",
+  "phase": "failed",
+  "implementation": "stub",
+  "implementation_version": "0.1.0",
+  "synthetic": false,
+  "presentation": {
+    "kind": "edit",
+    "label": "Edit",
+    "summary": "Edit src/example.ts"
+  },
+  "input": {
+    "cwd": "/workspace",
+    "files": [{ "path": "src/example.ts" }]
+  },
+  "result": {
+    "status": "error",
+    "exit_code": 1,
+    "duration_ms": 3,
+    "summary": "Editing is not implemented; no files changed"
+  },
+  "error": {
+    "code": "not_implemented",
+    "message": "The edit CLI is a placeholder"
+  }
+}
 ```
 
-The platform must record exact provider-reported main and auxiliary model usage, Pi lifecycle activity, tool failures, context evolution, traditional and incremental compaction, artifacts, and evaluation outcomes. Canonical JSONL is implemented first. OTEL/Langfuse and Parquet are projections of the same event model.
-
-## Delivery principles
-
-- Preserve vanilla Pi behavior when telemetry and incremental compaction are disabled.
-- Use public Pi extension APIs; do not depend on private internals or monkey-patch provider networking.
-- Keep telemetry producers independent of JSONL, OTEL, and Langfuse.
-- Keep telemetry-core domain-agnostic: structural validation and persistence belong to core; source-usage interpretation belongs to producer adapters and shared domain utilities; authoritative costs belong to analysis.
-- Maintain one canonical event protocol and one canonical JSONL writer.
-- Persist JSONL before asynchronously exporting an event to OTEL.
-- Treat missing provider usage as missing, not zero.
-- Pin Pi, provider API, container images, prompts, schemas, and pricing configurations.
-- Do not accept benchmark results until provider and telemetry contract gates pass.
-
-## Target repository layout
-
-```text
-pi-plugins/
-├── telemetry-core/
-│   ├── src/
-│   │   ├── protocol/
-│   │   ├── hub/
-│   │   ├── redaction/
-│   │   └── sinks/
-│   └── tests/
-├── pi-telemetry/
-│   ├── src/
-│   └── tests/
-└── incremental-compaction/
-    ├── src/
-    └── tests/
-
-shared/
-└── usage/               planned domain schemas and versioned pure mapping utilities
-
-configs/
-├── telemetry/
-├── providers/
-├── pricing/
-└── experiments/
-
-runner/
-├── src/
-├── tests/
-└── fixtures/
-
-docker/
-├── pi/
-├── langfuse/
-└── compose.yml
-
-analysis/
-├── normalize/
-├── queries/
-└── plots/
-
-tests/
-├── contracts/
-├── integration/
-└── smoke/
-```
-
-## Dependency order
-
-```text
-M0 Decisions and contracts
-        │
-        ▼
-M1 Telemetry protocol
-        │
-        ▼
-M2 Telemetry core + JSONL
-        │
-        ├───────────────┐
-        ▼               ▼
-M3 Pi telemetry     M4 Incremental compaction telemetry
-        └───────────────┬──────────────────────┘
-                        ▼
-                M5 Runner + Pi container
-                        │
-                        ▼
-                M6 OTEL projection
-                        │
-                        ▼
-                M7 Langfuse Compose
-                        │
-                        ▼
-                M8 Parquet + cost analysis
-                        │
-                        ▼
-                M9 Benchmark qualification
-```
-
-## Milestone 0: Freeze external contracts
-
-### Work
-
-- Select the model provider and API only after confirming that every successful response reports:
-  - total input tokens;
-  - cached input tokens;
-  - cache-write tokens when applicable;
-  - total output tokens;
-  - reasoning tokens;
-  - total tokens.
-- Pin a Pi version whose provider adapter preserves those fields in `Usage`.
-- Define exact metric semantics:
-  - `cache_hit_tokens`;
-  - `cache_miss_tokens` as prompt tokens not served from cache;
-  - `reasoning_tokens` as a subset of output;
-  - turns versus provider request attempts;
-  - tool nested-model usage versus estimated tool context contribution.
-- Capture provider fixtures containing full hits, partial hits, misses, reasoning output, tool calls, errors, and retries.
-- Define version identifiers for telemetry schema, pricing, prompt, benchmark, evaluator, and normalizer.
-
-### Exit gate G0
-
-- Provider/API decision is documented and pinned.
-- Fixture responses demonstrate all required usage fields.
-- Pi adapter mapping is reviewed.
-- Formulas and null semantics are documented and testable.
-
-## Milestone 1: Telemetry protocol
-
-### Work
-
-- Define the canonical envelope and correlation identifiers.
-- Define the `experiment:telemetry:v1` Pi event-bus channel.
-- Define generic events and arbitrary metric samples in core's protocol. Define optional domain contracts outside core, for later adapter implementation, covering:
-  - sessions, agents, turns, and model calls;
-  - context samples;
-  - tool calls and failures;
-  - traditional compaction;
-  - auxiliary calls and capsules;
-  - context reconstruction and retrieval;
-  - telemetry health and sink status.
-- Define a protocol-only producer helper that performs no I/O.
-- Define schema evolution and compatibility rules.
-- Add generic JSON Schema output and TypeScript types from one source definition; keep model/provider-specific schemas in shared domain utilities outside core.
-- Add deterministic ID helpers for event and operation correlation.
-
-### Tests
-
-- Every event type validates.
-- Unknown fields and unknown event versions follow the declared compatibility policy.
-- Invalid envelope timestamps, metric structures, or correlation identifiers are rejected by core's structural validation. Token/role semantics are tested separately with the domain contracts in M3/M4.
-- Type-level producer examples compile without loading telemetry-core at runtime.
-
-### Exit gate G1
-
-- Golden canonical events are stable.
-- The protocol package has no filesystem, OTEL, Langfuse, or Pi-hook dependency.
-
-## Milestone 2: Telemetry core and JSONL sink
-
-### Work
-
-- Implement the event hub and sink interface.
-- Subscribe to the versioned `pi.events` telemetry channel.
-- Add canonical sequence numbers, event IDs, wall time, monotonic time, and run metadata.
-- Implement deterministic redaction before persistence or export.
-- Preserve producer payloads and nullable metric values without interpreting token accounting; apply only configured redaction and envelope enrichment.
-- Implement the append-only JSONL sink.
-- Implement partial-file lifecycle and graceful flush:
-
-```text
-events.jsonl.partial → events.jsonl.zst
-manifest.partial.json → manifest.json
-```
-
-- Add telemetry modes:
-
-```text
-disabled
-best-effort
-benchmark-required
-```
-
-- Implement an in-memory sink for tests.
-- Emit local sink-health events without recursively failing the hub.
-
-### Tests
-
-- Concurrent producer events receive one total order.
-- Abrupt termination leaves a parseable prefix.
-- Redaction removes configured secrets and authorization material.
-- Explicit `null` values and omitted optional source fields remain distinct; unknown domain event types and arbitrary metrics are accepted when structurally valid.
-- OTEL is not required for JSONL operation.
-- Disabled telemetry creates no files and does not affect Pi.
-- Required mode fails before agent execution when JSONL cannot initialize.
-
-### Exit gate G2
-
-- A synthetic event sequence produces validated canonical JSONL and a terminal manifest.
-- JSONL replay yields the same recorded canonical values without renormalizing producer usage.
-
-## Milestone 3: Pi telemetry extension
-
-### Work
-
-- Map public Pi hooks into protocol events:
-
-```text
-session_start / session_shutdown
-agent_start / agent_end / agent_settled
-turn_start / turn_end
-context
-message_start / message_update / message_end
-tool_execution_start / update / end
-tool_result
-session_before_compact / compact / compact_failed
-model_select and extension failures where available
-```
-
-- Record one completed main-model usage event per authoritative assistant `message_end`.
-- Preserve exact Pi source usage (`pi_usage`) and its field presence. Implement optional normalized usage through shared domain utilities outside core, with source and mapping-version provenance and `null` for unknown normalized fields.
-- Own domain validation in this adapter; report incomplete usage for the benchmark runner without preventing core from retaining structurally valid evidence.
-- Record first-token and completion timing without persisting every cumulative streaming snapshot in canonical JSONL.
-- Record turn count, provider request-attempt count where observable, retries, and stop reasons separately.
-- Record context estimates and context-window fraction before model calls.
-- Record tool name, timing, result size, and `isError`.
-- Record nested tool `Usage` separately from main-model usage.
-- Record traditional compaction reason, before/after estimates, result, and summarizer usage.
-- Preserve Pi's unmodified JSON mode stream and session JSONL as separate artifacts.
-
-### Tests
-
-- Fixture assistant messages map all usage fields exactly.
-- Source usage remains intact when normalization is unavailable or mappings change; shared mapping fixtures cover main and auxiliary producers.
-- Reasoning remains a subset of output and is not double-counted.
-- Cache hit/miss formulas match the provider contract.
-- Tool failures and compaction failures are retained.
-- A multi-tool turn is not counted as multiple turns.
-- Retries are not counted as additional successful model calls.
-
-### Exit gate G3
-
-- A deterministic fake-provider Pi run produces correct canonical events, raw Pi events, and session artifacts.
-- Telemetry totals match independently calculated fixture totals.
-
-## Milestone 4: Incremental compaction and optional telemetry
-
-### Work
-
-- Implement or scaffold the incremental compaction strategy behind explicit configuration.
-- Keep raw-history and traditional-compaction baselines selectable.
-- Emit optional telemetry through `experiment:telemetry:v1` for:
-
-```text
-incremental.aux_call.started/completed/failed
-incremental.capsule.started/created/failed
-incremental.context_reconstructed
-incremental.retrieval.started/completed/failed
-```
-
-- Give every capsule a stable run-local ID, source turn range, timestamp, token counts, schema version, and external raw-artifact references.
-- Capture exact auxiliary response `Usage` returned by Pi's model registry.
-- Preserve the existing `usage_reported` source field. Own auxiliary normalization in the producer adapter, reusing M3's shared domain schemas/mappings; emit mapping provenance alongside derived fields without changing source evidence.
-- Classify auxiliary calls separately from main and traditional compaction calls.
-- Ensure prior capsules are immutable.
-- Make telemetry emission no-op and fail-open when telemetry-core is absent or disabled.
-
-### Tests
-
-- Main and auxiliary usage are never double-counted.
-- The same usage fixture yields consistent normalized results through both producer adapters; no provider-specific mapping is required in core.
-- Every auxiliary start has one completion or failure.
-- Every capsule references a valid source range.
-- Existing capsules are not rewritten.
-- Compaction output and agent behavior are identical with telemetry enabled and disabled.
-- Auxiliary failure follows the configured fallback policy and remains observable.
-
-### Exit gate G4
-
-- One fixture task produces multiple immutable capsules and exact per-role token totals.
-
-## Milestone 5: Benchmark runner and Pi container
-
-### Work
-
-- Create a non-interactive runner that assigns run identity and artifact paths.
-- Launch pinned vanilla Pi with extensions in this order:
-
-```text
-telemetry-core
-pi-telemetry
-incremental-compaction
-```
-
-- Capture stdout, stderr, Pi JSON events, Pi session JSONL, configuration, and workspace changes.
-- Enforce task timeout, cancellation, resource limits, and explicit network policy.
-- Finalize manifests on success, failure, timeout, and cancellation.
-- Add a deterministic fake provider for keyless CI.
-- Add a gated live-provider calibration command.
-- Pin the base image, Bun/runtime version, Pi revision, plugin revision, and dependency lock.
-
-### Tests
-
-- Vanilla Pi, Pi plus telemetry, and Pi plus telemetry plus incremental compaction all start successfully.
-- Disabled telemetry preserves Pi behavior.
-- Timeout and process failure produce terminal manifests.
-- No credentials appear in artifacts.
-- Container exit status matches run status.
-
-### Exit gate G5
-
-- A keyless Docker smoke task produces a complete artifact directory and passes schema validation.
-- A small live calibration confirms exact provider usage through Pi into JSONL.
-
-## Milestone 6: OTEL projection
-
-### Work
-
-- Implement OTEL as a telemetry-core sink over canonical events.
-- Keep export transport generic and domain span mappings modular, with a generic path for unknown plugin events.
-- Map run/session activity to a root span and nested agent spans.
-- Map main, auxiliary, and traditional compaction calls to generation spans.
-- Map tools, capsules, compactions, retrievals, and evaluations to nested spans or events.
-- Include canonical `run_id` and role fields on every relevant observation.
-- Map producer-normalized usage to non-overlapping Langfuse usage attributes in the domain projection; do not normalize provider usage inside the core exporter.
-- Implement bounded asynchronous export, retry limits, sink-health reporting, and shutdown flush.
-- Implement offline JSONL-to-OTEL replay using the same mapper.
-- Support a generic OTLP/HTTP traces endpoint rather than Langfuse-specific producer logic.
-
-### Tests
-
-- In-memory OTEL export reconstructs the expected span tree.
-- Live and replayed mappings are equivalent.
-- OTEL failure does not affect JSONL completeness or Pi execution.
-- Required Langfuse v4 ingestion headers can be configured.
-
-### Exit gate G6
-
-- A local OTLP test receiver accepts a complete trace generated from a canonical fixture.
-- The same trace can be replayed from finalized JSONL.
-
-## Milestone 7: Self-hosted Langfuse Compose
-
-### Work
-
-- Start from the supported Langfuse v4 Compose topology and pin all images:
-
-```text
-langfuse-web
-langfuse-worker
-postgres
-clickhouse
-redis
-minio
-```
-
-- Add the Pi benchmark container and, if useful, an OTEL Collector profile.
-- Initialize a local organization, project, and test credentials deterministically.
-- Expose only required host ports; keep storage services on an internal network.
-- Store secrets outside committed Compose files.
-- Configure OTLP/HTTP trace ingestion and the Langfuse v4 ingestion header.
-- Add health checks and startup ordering.
-- Add a replay command for traces missed during Langfuse downtime.
-
-### Tests
-
-- A benchmark trace appears with main and auxiliary generations, tools, and compactions.
-- Token and cost attributes match canonical JSONL.
-- Langfuse downtime does not fail a benchmark.
-- Missed traces appear after replay.
-- Compose shutdown and restart preserve Langfuse data.
-
-### Exit gate G7
-
-- One end-to-end containerized run is visible in Langfuse and independently verifiable from JSONL.
-
-## Milestone 8: Parquet, pricing, and analysis
-
-### Work
-
-- Implement an analysis-owned, deterministic, versioned JSONL-to-table converter producing:
-
-```text
-runs.parquet
-turns.parquet
-model_calls.parquet
-tool_calls.parquet
-compactions.parquet
-retrievals.parquet
-evaluations.parquet
-```
-
-- Add versioned pricing configurations and cost recomputation.
-- Reuse shared domain mappings when deriving usage from source evidence; record mapping/pricing versions and never rewrite canonical JSONL or exact source usage.
-- Preserve provider/Pi-reported cost separately from recomputed cost.
-- Add DuckDB or Polars queries for:
-  - totals by run and model role;
-  - context evolution by call index and elapsed time;
-  - cache-hit and cache-miss tokens;
-  - reasoning and non-reasoning output;
-  - tool failures and compaction frequency;
-  - cost per successful task;
-  - quality/cost/latency comparisons.
-- Generate first reproducible plots and machine-readable summary tables.
-
-### Tests
-
-- Normalization is deterministic and idempotent.
-- JSONL totals equal Parquet totals.
-- Cost fixtures match manual calculations.
-- Missing fields remain nullable.
-- Failed runs participate correctly in grouped cost-per-success calculations.
-
-### Exit gate G8
-
-- A multi-run fixture dataset produces reproducible Parquet tables, aggregates, and plots.
-
-## Milestone 9: Benchmark qualification
-
-### Work
-
-- Run contract tests with telemetry and compaction independently enabled and disabled.
-- Exercise raw-history, traditional-compaction, and incremental-compaction conditions.
-- Run repeated seeds with fixed task order, model settings, timeouts, resources, and network policy.
-- Verify complete provenance from run configuration through artifacts and results.
-- Measure instrumentation overhead against a telemetry-disabled control.
-- Document known provider, Pi adapter, and Langfuse limitations.
-
-### Exit gate G9
-
-- All three baselines pass the isolated Docker smoke benchmark.
-- Every successful request has complete required usage or the run is automatically invalidated.
-- Main, auxiliary, traditional-compaction, tool-nested, and evaluator usage reconcile without double counting.
-- Every reported result links to a run manifest, implementation commit, configuration, and artifact checksums.
-
-## Initial implementation slice
-
-### Implementation status (2026-09-20)
-
-`pi-plugins/telemetry-core` now implements an open producer protocol, arbitrary metric samples, runtime validation, redaction, canonical envelopes, memory/JSONL sinks and Pi lifecycle integration. JSONL is grouped by session and run, with separate recording files for reload/resume. Sequence numbers and elapsed time are scoped to each recording. See its README for configuration, the producer API and verified behavior.
-
-M1/M2 remain in progress: generated generic JSON Schema, strict benchmark-required mode, terminal manifests and compressed finalization are not implemented. Provider-specific schemas and usage normalization belong to M3/M4's producer adapters and shared domain utilities, not core. Current producers may retain exact source usage without a verified normalization mapping. G1/G2 are not yet claimed complete. The following original slice remains the milestone target.
-
-The first coding slice stops at G2 and should be small enough to review as one coherent change:
-
-1. Create the telemetry protocol and canonical event schemas.
-2. Implement the telemetry hub and in-memory sink.
-3. Implement the append-only JSONL sink and partial-file lifecycle.
-4. Add redaction and lossless, null-preserving handling of arbitrary producer data, without usage normalization.
-5. Add unit, schema, ordering, and crash-prefix tests.
-6. Add a minimal `telemetry-core` Pi extension that subscribes to the shared event channel.
-
-Do not add Pi lifecycle mapping, incremental compaction, OTEL dependencies, Langfuse, or Docker to this first slice. Those layers begin only after the canonical event and JSONL contracts pass G2.
-
-## Decisions deferred until their milestone
-
-- Exact provider and model selection: resolved at M0 before live calibration.
-- JSONL durability policy (`fsync` per event versus interval): resolved during M2 with overhead measurements.
-- Direct OTLP export versus an OpenTelemetry Collector: resolved during M6; producers remain unaffected.
-- Local filesystem versus S3/MinIO for experiment artifacts: local first, replaceable through manifest URIs.
-- MLflow and Grafana: deferred according to DES-OBS-001.
-
-### Integration slice status (2026-09-21)
-
-All three extensions have now been exercised together through installed Pi with
-Luna at reasoning `off`, plus deterministic keyless regression tests. The live
-matrix covers threshold/disabled configurations, multiple capsules, sequential LLM
-blocks, auxiliary retain fallback, OTEL outage and disabled telemetry. Additional
-runs exercise recall after compaction and successful/failed tools. See
-`scripts/integration-luna.mjs` and `reports/luna-integration-2026-09-21.md`.
-
-Core now has a bounded generic OTLP/HTTP JSON exporter, replay CLI and an optional
-flush control channel to capture late shutdown events. Auxiliary reasoning is
-configurable and usage uses the shared mapper. This is integration evidence, not
-completion of the remaining manifest, container, Langfuse, domain-span, pricing,
-provider qualification or benchmark eligibility milestones.
-
-### Compose/runner implementation slice (2026-09-21)
-
-M5/M6/M7 now have a Compose setup with digest-pinned infrastructure and Pi base
-images, headless Langfuse initialization, a serial suite controller, a fresh
-container/workspace per task, redacted artifacts, timeout/failure manifests,
-Langfuse experiment projections, authenticated replay and an API verification
-command. Local keyless tests exercise the real Pi CLI, multiple conditions,
-workspace isolation, compaction, OTLP experiment attributes and failure handling.
-
-`bun run experiments:smoke` builds and exercises the actual containers and checks
-Langfuse experiment-item links. The full keyless Docker smoke passed on 2026-09-21
-after explicitly binding Langfuse web to `0.0.0.0`: four fresh task containers,
-two experiments, expected capsules and API-verified traces. Evidence is in
-`artifacts/experiments/batch-ac9628d6-81e8-4d2b-af2e-d5d41cea8729/`.
-This qualifies the container smoke path; scoring, benchmark selection, pricing,
-live-provider container calibration and remaining milestone checks stay open.
-
-### Reporting slice (2026-09-27)
-
-M6/M8 gain automatic host-side JSONL reports, task CSV, self-contained HTML/SVG
-plots, a cross-batch history dashboard, and idempotent Langfuse task scores plus
-public-API dashboard provisioning. Existing batch/experiment/session identities
-are preserved. Reports support explicit pricing files and scoped external grader
-results; missing evaluation is never inferred from agent completion. This slice
-does not complete Parquet conversion or the remaining G8/G9 qualification gates.
+The receiver validates version, fields, sizes, and active command correlation,
+deduplicates event IDs within bounded session state, and supplies session and Pi
+tool-call identifiers from its own mapping. Reject malformed, oversized,
+unsupported, or stale events. File contents, patches, diffs, and arbitrary error
+text are content payloads, not metadata; define a separate bounded feedback
+content field for interactive rendering and policy-controlled recording. Each
+diff identifies its file, format (initially unified diff), and text; edit metadata
+separately carries additions/deletions and create/update/delete/rename actions.
+Any preview omission or truncation must be explicit, with its reason and original
+size when known. Never imply a partial preview is the complete operation result.
+CLIs send data without ANSI escapes or terminal control sequences; the harness
+renders text safely and consistently with its terminal theme.
+
+Return an acknowledgement on the same socket identifying the event and whether
+it was accepted or rejected. Acceptance means the plugin accepted feedback; it
+does not certify the file operation or guarantee durable telemetry. The client
+waits for an acknowledgement within a configured deadline before closing, so
+normal CLI exit does not race feedback delivery.
+
+### Routing and failure behavior
+
+- Show a tool-style entry on start, update that operation's progress, and finalize
+  it with success/failure/cancellation, timing, file information, and an expandable
+  result or diff. Keep entries correlated to their enclosing shell invocation.
+  Use the same structured metadata for session-log inspection and terminal display;
+  Pi must not infer operation details by parsing stdout or stderr.
+- Render read notices and edit diffs through Pi's public UI APIs. Record sanitized
+  metadata through native custom session entries for headless session evidence.
+  These entries are data, not conversation messages. Do not use `sendMessage`
+  merely to display feedback: custom messages also become model context.
+- Emit optional producer events through `experiment:telemetry:v1`, correlated to
+  the shell tool call and CLI operation. Keep metadata recording independent of
+  content recording. Only explicitly permitted, redacted content can be persisted
+  or exported; ordinary session entries remain metadata-only.
+- Feedback delivery is best-effort and independent of file-operation results.
+  A missing listener, timeout, rejection, or telemetry outage must not change a
+  successful edit's exit code, retry an edit, or contaminate command streams.
+  Surface receiver-side failures as bounded harness diagnostics where possible.
+- Catch feedback connection, serialization, write, acknowledgement, and disconnect
+  failures within the optional feedback client. Do not let unhandled socket errors
+  terminate the CLI. Standalone operation uses the same file-operation code and
+  stdout/stderr/exit-code contract as operation under Pi; only feedback is omitted.
+  Stubs still report `not_implemented`, rather than failing because Pi is absent.
+- Configure protocol size/queue limits and delivery timeouts explicitly. This
+  local channel is session isolation and observability, not a security boundary
+  against processes already running as the same OS user.
+
+## Comparing edit reliability with default Pi
+
+The experiment objective is to measure whether a real CLI edit implementation
+produces fewer execution failures than Pi's default edit tool on the same tasks.
+Use the existing telemetry stack and shared event channel for both conditions.
+
+- Default Pi already produces `tool_call.started` and `tool_call.completed` through
+  pi-telemetry, with `tool_name`, `is_error`, `duration_ms`, and tool-call correlation.
+- The shell-file-tools plugin translates accepted CLI lifecycle events into the
+  same domain event family on `experiment:telemetry:v1`. Do not fabricate native
+  Pi `tool_execution_*` hooks. Core validates/persists both producers identically.
+- Give each CLI operation its own canonical `tool_call_id` and retain the enclosing
+  shell ID separately as `parent_tool_call_id`. Include `operation_id` and model-call
+  correlation when available. A CLI operation is not its parent shell execution.
+- Normalize the logical `tool_name` to the operation (`edit`, `read`, or `write`),
+  while preserving the actual CLI/tool name, implementation and version, and
+  invocation surface (`native` or `cli`) in separate fields. Annotate baseline
+  built-in calls with their Pi implementation/version using producer-side mapping.
+  Record plugin selection and CLI implementation in experiment configuration and
+  provenance. These telemetry additions must not change default Pi tool behavior.
+- Emit one terminal `tool_call.completed` per observed CLI operation, including
+  failures, with the same `is_error` semantics as native tool execution. Also retain
+  explicit outcome, exit code, duration, and structured error code where known.
+  Progress and socket acknowledgements do not count as additional calls.
+- Extend reports and the Langfuse projection to compare logical edit operations by
+  implementation/condition. Preserve native shell observations, with CLI operations
+  nested beneath them, but exclude shell calls and feedback/content observations
+  from edit attempt/failure counts. Make aggregate counts explicit about their
+  invocation surface to avoid counting both parent and child as one edit attempt.
+- Report successful edits, failed edits, execution failure rate
+  (`failed / (successful + failed)`), failures per task, and execution latency.
+  Aggregate counts before calculating overall rates; do not average task rates.
+  Track cancellation, missing outcomes, and known feedback-delivery problems
+  separately. Missing events are not evidence of success or of zero failures;
+  flag incomplete coverage rather than claiming an improvement from those runs.
+- Compare matched tasks, model/settings, budgets, and repetitions, with only the
+  configured tool condition changed. Record retries as separate attempts. Stub
+  `not_implemented` outcomes validate instrumentation but are excluded from claims
+  about actual edit reliability.
+- Execution success does not establish that an edit is correct. Use separate
+  repository tests/task evaluation to measure correctness and overall success.
+  Preserve reproducible run artifacts and configuration/version provenance for
+  any claimed improvement.
+
+## First implementation: scaffold and placeholders
+
+1. Establish the plugin package, explicit enable/disable configuration, and loading
+   through public Pi extension APIs. Record the resulting extension/channel design
+   in `ARC.md` before implementation changes its boundaries.
+2. Replace the active built-in file-operation surface with shell-oriented tool
+   context and prompt guidance. Integrate selection into the benchmark runner so
+   default Pi and shell file tools can be compared under separate conditions.
+3. Bundle executable CLI stubs, including an edit/apply-patch entry point and a read
+   entry point available for future edit implementations that need it. Expose their
+   help through the agent shell. Operation stubs report that they are unimplemented
+   using stderr and a nonzero exit code; they do not modify files or claim success.
+4. Implement the separate feedback channel and its Pi receiver. Define a versioned
+   event contract, operation correlation, validation, bounded payload handling,
+   session lifecycle cleanup, and display integration. Exercise notices and diff
+   rendering with synthetic fixtures, without implying that stubs performed edits.
+5. Document installation, experiment selection, CLI discovery, placeholder behavior,
+   and how future CLI implementations will report feedback through the channel.
+6. Add the common tool-event mapping, per-implementation edit reports, and Langfuse
+   tool projection needed for the reliability comparison. Validate with fixtures;
+   run real comparisons after an actual edit implementation exists.
+
+## Next implementation: Pi-compatible CLI tools and shell context
+
+The following decisions supersede the scaffold's placeholder command surface;
+they are planned changes, not claims that the existing stubs implement editing.
+
+| Native operation | Enabled plugin behavior |
+| --- | --- |
+| `read` | Bundled reader CLI; preserve the Pi read contract when implementing it. |
+| `edit` | Bundled `pi-file-edit` CLI invoked through `bash`, mirroring Pi 0.86.1. |
+| `write` | Ordinary shell writing, including quoted heredocs/redirection. |
+| `grep` | `rg` through `bash`. |
+| `find` | `rg --files` with appropriate glob filters, or ordinary shell commands. |
+| `ls` | Ordinary shell directory listing. |
+| `powershell` | Removed from the enabled tool set and tool context, with no replacement. |
+| `bash` | Remains the execution tool and carries the CLI usage guidance. |
+
+1. Update enabled tool selection and structured prompt guidance to implement the
+   mapping above. Preserve the existing omitted/disabled paths and unrelated tools.
+2. Implement the editor against the pinned Pi 0.86.1 contract, preferably reusing
+   its public tool factory/operations rather than maintaining a divergent matcher.
+   Its semantic arguments are `path` and a nonempty `edits` array of
+   `{ oldText, newText }`; document the shell argument/input encoding explicitly.
+3. Mirror Pi's complete edit behavior: exact-first matching and the same fallback
+   normalization, uniqueness and overlap checks, all replacements matched against
+   the original file, no-change errors, BOM/line-ending handling, path resolution,
+   compatibility argument preparation, and per-file mutation ordering across calls.
+   Preserve native result/error wording rather than adding recovery heuristics.
+4. Return native success text on stdout and operation errors on stderr with a
+   nonzero exit code. Send structured edit metadata and policy-controlled display
+   diff/unified patch through the existing optional Unix JSON feedback channel.
+   Feedback failures never alter file edits, streams, or operation exit codes.
+5. Keep text reads aligned with Pi's path/offset/limit, truncation, continuation,
+   and error behavior. For image reads, expose binary stdout that remains usable
+   in pipes and redirections; translate captured output into native Pi attachments
+   according to the image contract below. Document this CLI transport difference
+   when assessing native read parity.
+6. Retire the dedicated write placeholder, verify `rg` on the actual child PATH,
+   and document model-facing shell examples and installation prerequisites.
+   Ordinary shell commands remain native bash observations; do not fabricate CLI
+   read/write/edit events by guessing operations from shell command text.
+7. Add differential fixtures against the installed native Pi tools, including
+   matching failures, normalization, overlapping edits, multi-edit batching,
+   no-ops, BOM/CRLF, file errors, and concurrent mutations. Run default native edit
+   and the Pi-compatible CLI condition before comparing alternative algorithms.
+   Record the Pi version, tool implementation, prompt, and invocation surface.
+
+### Bash stdout image handling
+
+This is planned behavior for the enabled plugin. Reuse native Pi image processing,
+model capability handling, and tool-result content blocks through public APIs;
+do not implement a parallel image transport or provider-specific message builder.
+
+- Capture stdout and stderr separately as raw bytes before text decoding or
+  truncation. Stderr remains text and does not prevent image recognition on stdout.
+  Keep capture bounded, with explicit size limits and temporary-file cleanup.
+- Recognize an image only when the entire captured stdout stream validates as one
+  complete image in a format supported by Pi. A signature alone or an individual
+  stream chunk is insufficient. Do not extract embedded images or split multiple
+  images from mixed output.
+- For that single-image case, use Pi's native image processing and return a native
+  image block in the enclosing bash tool result when supported. Include a short
+  text label stating that the following attachment represents stdout, alongside
+  stderr and command status as applicable. The existing tool-call ID associates
+  the attachment with the command; no separate model call or custom conversation
+  message is needed. Use Pi's native fallback when the model cannot accept images.
+- Treat mixed content, invalid or incomplete image data, audio, video, and all
+  other output as text using Pi's existing decoding and truncation behavior.
+  Add no audio or video attachment support.
+- Preserve shell pipeline and redirection semantics without changing bytes passed
+  between programs. Inspect only output reaching the harness: `cat image.png`
+  may produce an attachment, while `cat image.png > copy.png` does not. In a pipe,
+  inspect the consumer's final stdout, not an upstream producer's output.
+- The reader's image stdout contains image bytes alone, with any diagnostics on
+  stderr. Reuse Pi processing at the harness presentation boundary; do not prefix
+  binary stdout with a notice or encode it as base64 text. The optional Unix JSON
+  socket continues to carry operation metadata/display feedback, not image bytes
+  used as model input. Reading, piping, or redirecting a file does not by itself
+  cause an image attachment.
+- Keep telemetry content persistence/export subject to existing recording policy;
+  translating stdout for the model does not authorize recording its image content
+  through the metadata feedback channel.
+
+Verify complete-image detection across fragmented reads, separate stderr,
+text/mixed/multiple-image/invalid-image fallback, supported and unsupported models,
+native Pi image processing, byte-preserving pipes/redirections, size limits,
+cancellation and cleanup, and unchanged omitted/disabled-plugin behavior.
+
+## Later experiments: alternative edit implementations
+
+After Pi parity is verified, add selectable strict replacement, apply-patch, or
+line-hash algorithms. A line-hash implementation needs a paired reader/searcher
+that emits matching anchors. Algorithm selection and prompt/interface differences
+must remain explicit in configuration and provenance. Actual reliability claims
+require reproducible comparisons; the existing synthetic fixtures are only
+integration evidence.
+
+## Scaffold completion evidence
+
+The optional package, bundled placeholders, Unix JSON feedback bridge, native Pi
+presentation/session metadata, shared-channel telemetry, and runner/report selection
+are implemented. Ordinary placeholder calls return `not_implemented`; explicit
+`--feedback-test` calls produce synthetic integration feedback without accessing files.
+
+- `bun run check` passes ESLint, TypeScript and 113 tests, including installed Pi,
+  omitted/disabled/enabled configuration, standalone/socket-failure behavior,
+  redaction/content policy, forwarding relay and tool metrics/projection contracts.
+- The isolated Docker smoke passes both default Pi and shell placeholder conditions
+  with networking disabled and unchanged fixture files. Final runtime evidence:
+  `artifacts/file-tools-smoke/run-fOZsdc/smoke.json` and its indexed task manifests.
+- The local runner also completes both conditions and produces per-tool reports:
+  `artifacts/experiments/batch-cf7561bd-7800-4062-b492-39f32d098ba5/report.html`.
+- Real SSH host forwarding and real edit reliability comparisons were not run.
+  The local Unix relay verifies the forwarded wire contract; the Pi-compatible
+  editor and revised shell guidance are the next implementation above, followed
+  by comparative benchmark runs and alternative algorithms.
+
+## Verification and completion criteria for the scaffold
+
+- Focused unit/schema tests cover configuration and feedback validation.
+- Extension contract tests exercise enabled, disabled, and omitted-plugin paths,
+  tool selection, adapted prompt context, and preservation of unrelated tools.
+- Real shell tests prove that bundled stubs are on PATH, help works, errors use
+  stderr, operation exit codes are nonzero, and files remain unchanged.
+- Run CLIs directly outside Pi with no socket variables, nonexistent/inaccessible
+  sockets, and sockets that disconnect mid-delivery. Verify there are no crashes
+  or feedback errors in command streams and operation results remain identical.
+  Repeat these standalone contracts for each future real edit implementation.
+- Integration tests prove that CLI feedback reaches Pi separately from process
+  streams, display-only feedback does not enter model context, optional telemetry
+  respects recording/redaction policy, and session shutdown removes channel resources.
+- Channel tests cover fragmented frames, concurrent CLI operations, correlation,
+  duplicate/malformed/oversized events, acknowledgements, unavailable listeners,
+  delivery timeouts, and cleanup on session changes. Delivery failures preserve
+  operation exit codes and never cause a second edit.
+- Presentation/schema fixtures cover reads, successful edits and diffs, multi-file
+  edits, progress, errors, cancellation, stub failures, omitted previews, and terminal
+  events received without their start. Verify tool-style log/feed rendering and
+  that content-bearing fields do not leak into metadata-only recordings.
+- Comparison fixtures verify native and CLI edit success/failure accounting through
+  the same telemetry channel, one terminal count per operation, parent shell
+  exclusion, missing-outcome handling, and Langfuse naming/nesting/error mapping.
+- Exercise the plugin directly with installed `pi` and verify runner selection,
+  including the relevant container smoke path.
+- Run `bun run check` and resolve all lint, TypeScript, and test failures. Before any
+  commit, run `bun run lint` from the repository root and the required checks.
+- Deliver the switchable plugin and bundled CLI scaffolding; the Pi-compatible
+  editor and revised shell guidance are the next implementation described above.

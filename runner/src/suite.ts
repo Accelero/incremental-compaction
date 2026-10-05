@@ -59,6 +59,7 @@ export async function runSuite(file: string, outputBase: string, local = false) 
           record_contents: condition.recordContents ?? false, export_contents: condition.exportContents ?? false,
           temperature_requested: condition.temperature ?? null, native_compaction: condition.nativeCompaction ?? false, compaction_enabled: condition.compaction.enabled, failure_policy: condition.compaction.failurePolicy,
           tools: condition.tools.join(','), timeout_seconds: condition.timeoutSeconds,
+          file_tools_enabled: condition.fileTools?.enabled ?? false, file_tools_implementation: condition.fileTools?.enabled ? condition.fileTools.implementation : 'pi_builtin',
           compaction_pipeline: JSON.stringify(condition.compaction.pipeline.map(b => ({
             type: b.type, provider: b.provider, model: b.model, reasoning: b.reasoning ?? 'provider-default',
             maxOutputTokens: b.maxOutputTokens, timeoutMs: b.timeoutMs,

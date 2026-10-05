@@ -57,3 +57,20 @@ test('reports deduplicate evidence, retain crash prefixes, render safely, and pu
     finally { await failing.stop(true); }
   } finally { await server.stop(true); await rm(base, { recursive: true, force: true }); }
 });
+test('tool failure rates require complete recording and enabled CLI telemetry', async () => {
+  const dir = await mkdtemp('/tmp/pi-tool-report-'), output = join(dir, 'output');
+  await mkdir(output);
+  const record = { task_id: 'task', condition_id: 'cli', replicate: 1, run_id: 'run', status: 'completed', manifest: 'output/manifest.json' };
+  await writeFile(join(dir, 'manifest.json'), JSON.stringify({ batch_id: 'tools', suite_id: 'fixture', tasks: [record] }));
+  const completed = { ...event('tool_call.completed', { tool_name: 'bash', is_error: false }), correlation: { tool_call_id: 'shell' } };
+  await writeFile(join(output, 'runner.tools.jsonl'), JSON.stringify(completed) + '\n');
+  try {
+    for (const [telemetry, status, expected] of [[false, 'complete', false], [true, 'incomplete', false], [true, 'complete', true]] as const) {
+      await writeFile(join(output, 'manifest.json'), JSON.stringify({ telemetry_status: status, metadata: { file_tools_enabled: true, file_tools_implementation: 'stub' }, condition: { fileTools: { enabled: true, telemetry } } }));
+      const report = await reportBatch(dir);
+      expect(report.tasks[0].tool_coverage_complete).toBe(expected);
+      expect(report.tasks[0].tool_metrics[0].failure_rate).toBe(expected ? 0 : null);
+      expect(report.tasks[0].metadata.file_tools_enabled).toBe(true);
+    }
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

@@ -10,6 +10,7 @@ import { REPORT_VERSION, obj, str, num, modelCall, summarizeCalls, measure, comb
 import { renderReport, renderDashboard, csv, bars } from './report-html.ts';
 import { publishReport, ensureDashboard } from './report-langfuse.ts';
 import { langfuseConfig } from './langfuse.ts';
+import { toolAttempts, summarizeTools } from './tool-metrics.ts';
 
 interface TaskRecord { task_id: string; condition_id: string; replicate: number; run_id: string; status: string; manifest: string }
 interface Batch { batch_id: string; suite_id: string; status: string; code_version: string; suite_sha256: string; tasks: TaskRecord[] }
@@ -88,17 +89,25 @@ async function taskReport(dir: string, record: TaskRecord, pricing?: Pricing) {
   const attempts = count('incremental.capsule.started'), failed = count('incremental.capsule.failed');
   const compactionKnown = metadata.compaction_enabled === false || (metadata.compaction_enabled === true && obj(obj(m.condition).compaction).telemetry === true && files.length > 0 && malformed === 0);
   const mainSummary = summarizeCalls(main), auxSummary = summarizeCalls(aux);
+  const observedTools = toolAttempts(events);
+  const fileTools = obj(obj(m.condition).fileTools);
+  const toolCoverage = m.telemetry_status === 'complete' && (!fileTools.enabled || fileTools.telemetry === true)
+    && files.length > 0 && malformed === 0 && !events.some(e => e.event_type === 'shell_file_tools.feedback_diagnostic') && observedTools.every(a => a.outcome !== 'unknown');
   if (!files.length || malformed) for (const summary of [mainSummary, auxSummary]) for (const field of fields) summary.totals[field].value = null;
   if (metadata.compaction_enabled === true && obj(obj(m.condition).compaction).telemetry !== true) for (const field of fields) auxSummary.totals[field].value = null;
   return { ...record, experiment_id: str(metadata.experiment_id), session_id: str(m.pi_session_id), trace_id: otelId(record.run_id, 32),
     started_at: str(m.started_at), ended_at: str(m.ended_at), duration_ms: Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, end - start) : null,
-    metadata: Object.fromEntries(['model', 'provider', 'reasoning', 'temperature_requested', 'config_hash', 'runtime_code_hash', 'image_id', 'compaction_enabled', 'threshold_tokens', 'history_context_tokens'].map(k => [k, metadata[k] ?? null])),
+    metadata: Object.fromEntries(['model', 'provider', 'reasoning', 'temperature_requested', 'config_hash', 'runtime_code_hash', 'image_id', 'compaction_enabled', 'threshold_tokens', 'history_context_tokens', 'file_tools_enabled', 'file_tools_implementation'].map(k => [k, metadata[k] ?? null])),
     task_fingerprint: digest(JSON.stringify([record.task_id, m.prompt_sha256 ?? null, m.workspace_before ?? null])),
     evaluation, telemetry_status: str(m.telemetry_status), malformed_lines: malformed, duplicate_events: duplicates, inputs,
     evidence_complete: files.length > 0 && malformed === 0 && count('model_call.completed') === m.main_calls,
     main: mainSummary, aux: auxSummary, calls: [...main, ...aux],
-    turns: count('turn.started'), user_turns: count('agent.started'), tool_calls: count('tool_call.completed'),
-    tool_failures: events.filter(e => e.event_type === 'tool_call.completed' && e.payload?.is_error === true).length,
+    turns: count('turn.started'), user_turns: count('agent.started'),
+    tool_calls: events.filter(e => e.event_type === 'tool_call.completed' && e.payload?.invocation_surface !== 'cli').length,
+    tool_failures: events.filter(e => e.event_type === 'tool_call.completed' && e.payload?.invocation_surface !== 'cli' && e.payload?.is_error === true).length,
+    cli_tool_calls: events.filter(e => e.event_type === 'tool_call.completed' && e.payload?.invocation_surface === 'cli').length,
+    cli_tool_failures: events.filter(e => e.event_type === 'tool_call.completed' && e.payload?.invocation_surface === 'cli' && e.payload?.is_error === true).length,
+    tool_attempts: observedTools, tool_coverage_complete: toolCoverage, tool_metrics: summarizeTools(observedTools, toolCoverage),
     compression: { known: compactionKnown, attempts, successes: count('incremental.capsule.created'), failures: failed, pending: Math.max(0, attempts - failed - count('incremental.capsule.created')),
       failure_rate: compactionKnown && attempts ? failed / attempts : null, reasons: failures, stages },
     context_estimates: events.filter(e => e.event_type === 'incremental.context_reconstructed').map(e => ({ request: num(e.payload?.request_index), before: num(e.payload?.tokens_before), after: num(e.payload?.tokens_after) })),
@@ -117,6 +126,7 @@ export function groups(tasks: TaskReport[]) {
     return { id, experiments: [...new Set(rows.map(t => t.experiment_id))], tasks: rows.length, completed: rows.filter(t => t.status === 'completed').length,
       evaluated, solved, solve_rate: evaluated ? solved / evaluated : null,
       main: summarize('main'), aux: summarize('aux'),
+      tool_metrics: summarizeTools(rows.flatMap(t => t.tool_attempts), rows.every(t => t.tool_coverage_complete)),
       duration_ms: measure(rows.map(t => t.duration_ms)), compression_attempts: attempts, compression_failures: failures,
       compression_failure_rate: rows.every(t => t.compression.known) && attempts ? failures / attempts : null,
       derived_cost_per_solved_task: evaluated === rows.length && solved && cost.value !== null ? cost.value / solved : null };
@@ -125,7 +135,7 @@ export function groups(tasks: TaskReport[]) {
 export function paired(tasks: TaskReport[]) {
   return tasks.filter(t => t.metadata.compaction_enabled === true).map(t => {
     const matches = tasks.filter(r => r.metadata.compaction_enabled === false && r.task_fingerprint === t.task_fingerprint && r.replicate === t.replicate
-      && ['model', 'provider', 'reasoning', 'temperature_requested'].every(k => r.metadata[k] === t.metadata[k]));
+      && ['model', 'provider', 'reasoning', 'temperature_requested', 'file_tools_enabled', 'file_tools_implementation'].every(k => r.metadata[k] === t.metadata[k]));
     const raw = matches.length === 1 ? matches[0] : undefined;
     const savings = (a: number | null | undefined, b: number | null) => a !== null && a !== undefined && a > 0 && b !== null ? 1 - b / a : null;
     return { task_id: t.task_id, compressed_run: t.run_id, raw_run: raw?.run_id ?? null,
@@ -143,7 +153,7 @@ export async function reportBatch(dir: string, options: ReportOptions = {}) {
   for (const record of batch.tasks) tasks.push(await taskReport(dir, record, options.pricing));
   const report = { version: REPORT_VERSION, batch_id: batch.batch_id, suite_id: batch.suite_id, status: batch.status,
     code_version: batch.code_version, suite_sha256: batch.suite_sha256, pricing: options.pricing ?? null,
-    reporter_sha256: digest((await Promise.all(['report.ts', 'report-metrics.ts', 'report-html.ts', 'report-langfuse.ts', '../../shared/usage/pi.ts'].map(f => readFile(join(import.meta.dir, f), 'utf8')))).join('\n')),
+    reporter_sha256: digest((await Promise.all(['report.ts', 'report-metrics.ts', 'tool-metrics.ts', 'report-html.ts', 'report-langfuse.ts', '../../shared/usage/pi.ts'].map(f => readFile(join(import.meta.dir, f), 'utf8')))).join('\n')),
     batch_manifest_sha256: digest(await readFile(join(dir, 'manifest.json'))), tasks, groups: groups(tasks), pairs: paired(tasks) };
   await writeJson(join(dir, 'report.json'), report);
   await writeFile(join(dir, 'report.html'), renderReport(report), { mode: 0o600 });

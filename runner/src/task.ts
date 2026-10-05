@@ -14,7 +14,7 @@ import { writeJson, sanitize, hashes, digest } from './artifacts.ts';
 
 export interface TaskInput { task: Task; condition: Condition; runId: string; metadata: JsonObject }
 export async function executeTask(input: TaskInput, workspace: string, output: string) {
-  parseSuite({ version: 1, id: 'task', repetitions: 1, tasks: [input.task], conditions: [input.condition] });
+  input.condition = parseSuite({ version: 1, id: 'task', repetitions: 1, tasks: [input.task], conditions: [input.condition] }).conditions[0];
   await mkdir(output, { recursive: true, mode: 0o700 });
   const temp = await mkdtemp('/tmp/pi-task-');
   const agent = join(temp, 'agent'); await mkdir(agent);
@@ -31,10 +31,12 @@ export async function executeTask(input: TaskInput, workspace: string, output: s
   }
   await writeJson(join(agent, 'settings.json'), { compaction: { enabled: input.condition.nativeCompaction ?? false }, retry: { enabled: false } });
   await writeJson(join(temp, 'compaction.json'), input.condition.compaction);
+  if (input.condition.fileTools) await writeJson(join(temp, 'file-tools.json'), input.condition.fileTools);
   const root = resolve(import.meta.dir, '../..');
   const runtimeHashes: Record<string, string> = {};
   for (const dir of ['runner', 'shared', 'pi-plugins']) for (const [name, hash] of Object.entries(await hashes(join(root, dir)))) runtimeHashes[`${dir}/${name}`] = hash;
-  input.metadata = { ...input.metadata, runtime_code_hash: digest(JSON.stringify(runtimeHashes)) };
+  input.metadata = { ...input.metadata, runtime_code_hash: digest(JSON.stringify(runtimeHashes)),
+    file_tools_enabled: input.condition.fileTools?.enabled ?? false, file_tools_implementation: input.condition.fileTools?.enabled ? input.condition.fileTools.implementation : 'pi_builtin' };
   await writeJson(join(temp, 'metadata.json'), input.metadata);
   await writeJson(join(temp, 'redaction-values.json'), secrets);
   const startedAt = new Date().toISOString();
@@ -50,8 +52,9 @@ export async function executeTask(input: TaskInput, workspace: string, output: s
   producer.emit({ event_type: 'task.started', payload: { prompt_sha256: promptHash, started_at: startedAt } });
   const args = ['--offline', '--no-extensions', '--no-skills', '--no-context-files', '--no-prompt-templates', '--no-themes',
     ...(input.condition.tools.length ? ['--tools', input.condition.tools.join(',')] : ['--no-tools']),
-    ...(input.condition.temperature !== undefined ? ['-e', join(root, 'runner/src/sampling.ts')] : []),
+    ...(typeof input.condition.temperature === 'number' ? ['-e', join(root, 'runner/src/sampling.ts')] : []),
     ...['telemetry-core', 'pi-telemetry', 'incremental-compaction'].flatMap(p => ['-e', join(root, 'pi-plugins', p, 'index.ts')]),
+    ...(input.condition.fileTools ? ['-e', join(root, 'pi-plugins/shell-file-tools/index.ts'), '--shell-file-tools-config', join(temp, 'file-tools.json')] : []),
     ...(input.condition.fixture ? ['-e', join(root, 'runner/fixtures/provider.ts')] : []),
     '--provider', input.condition.provider, '--model', input.condition.model, '--thinking', input.condition.reasoning,
     '--session-dir', join(temp, 'sessions'), '--telemetry-dir', join(output, 'telemetry'), '--telemetry-run-id', input.runId,
@@ -63,7 +66,7 @@ export async function executeTask(input: TaskInput, workspace: string, output: s
   let notifySettled: (() => void) | undefined;
   const child = spawn(process.env.PI_BIN ?? join(root, 'node_modules/.bin/pi'), args, { cwd: workspace, detached: true,
     env: { ...process.env, HOME: temp, PI_CODING_AGENT_DIR: agent, PI_TELEMETRY_DISABLED: '0',
-      PI_EXPERIMENT_TEMPERATURE: input.condition.temperature === undefined ? '' : String(input.condition.temperature),
+      PI_EXPERIMENT_TEMPERATURE: typeof input.condition.temperature === 'number' ? String(input.condition.temperature) : '',
       PI_TELEMETRY_METADATA_FILE: join(temp, 'metadata.json'),
       PI_TELEMETRY_REDACT_VALUES_FILE: join(temp, 'redaction-values.json'),
       PI_TELEMETRY_RECORD_CONTENTS: input.condition.recordContents ? '1' : '0',
@@ -126,7 +129,10 @@ export async function executeTask(input: TaskInput, workspace: string, output: s
     }
     const completed = events.filter(e => ['model_call.completed', 'incremental.aux_call.completed'].includes(e.event_type));
     const completeUsage = completed.length > 0 && completed.every(e => e.payload?.usage_status === 'complete');
-    const telemetryStatus = completeUsage && (!input.condition.compaction.enabled || input.condition.compaction.telemetry) && !malformedLines && !healthCodes.has('jsonl_write_failed') && !healthCodes.has('event_rejected')
+    const telemetryStatus = completeUsage && (!input.condition.compaction.enabled || input.condition.compaction.telemetry)
+      && (!input.condition.fileTools?.enabled || input.condition.fileTools.telemetry)
+      && !events.some(e => e.event_type === 'shell_file_tools.feedback_diagnostic' || e.event_type === 'tool_call.incomplete')
+      && !malformedLines && !healthCodes.has('jsonl_write_failed') && !healthCodes.has('event_rejected')
       && events.filter(e => e.event_type === 'model_call.completed').length === mainCalls ? 'complete' : 'incomplete';
     producer.emit({ event_type: 'task.completed', payload: { status, started_at: startedAt, prompt_sha256: promptHash, evaluation: null,
       telemetry_status: telemetryStatus, main_calls: mainCalls, exit_code: exitCode } });

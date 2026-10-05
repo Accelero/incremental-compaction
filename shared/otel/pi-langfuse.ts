@@ -27,7 +27,7 @@ export function projectEvent(event: CanonicalEvent): OtelSpan {
     'langfuse.observation.metadata.projection_version': PROJECTION_VERSION,
     'langfuse.observation.type': 'event',
   };
-  for (const key of ['image_id', 'runtime_code_hash', 'batch_id', 'condition_id', 'replicate', 'config_hash', 'model', 'provider', 'reasoning', 'temperature_requested', 'threshold_tokens', 'history_context_tokens', 'compaction_enabled', 'native_compaction', 'failure_policy', 'compaction_pipeline', 'tools', 'timeout_seconds']) {
+  for (const key of ['image_id', 'runtime_code_hash', 'batch_id', 'condition_id', 'replicate', 'config_hash', 'model', 'provider', 'reasoning', 'temperature_requested', 'threshold_tokens', 'history_context_tokens', 'compaction_enabled', 'native_compaction', 'failure_policy', 'compaction_pipeline', 'tools', 'timeout_seconds', 'file_tools_enabled', 'file_tools_implementation']) {
     attrs[`langfuse.trace.metadata.${key}`] = metadata[key];
     attrs[`langfuse.experiment.metadata.${key}`] = metadata[key];
   }
@@ -76,7 +76,10 @@ export function projectEvent(event: CanonicalEvent): OtelSpan {
       }
     } else if (event.event_type === 'tool_call.completed') {
       attrs['langfuse.observation.type'] = 'tool';
+      span.name = `tool/${text(payload.tool_name) || 'unknown'}`;
+      for (const key of ['tool_name', 'actual_tool_name', 'implementation', 'implementation_version', 'invocation_surface', 'outcome', 'exit_code', 'error_code', 'synthetic']) attrs[`langfuse.observation.metadata.${key}`] = payload[key];
       if (event.correlation?.tool_call_id) span.spanId = otelId(`${event.run_id}:tool:${event.correlation.tool_call_id}`, 16);
+      if (event.correlation?.parent_tool_call_id) span.parentSpanId = otelId(`${event.run_id}:tool:${event.correlation.parent_tool_call_id}`, 16);
     }
     if (event.content_record) {
       const toolId = event.correlation?.tool_call_id, modelId = event.correlation?.model_call_id;
@@ -87,7 +90,8 @@ export function projectEvent(event: CanonicalEvent): OtelSpan {
     }
     if (typeof payload.duration_ms === 'number') span.startTimeUnixNano = ns(Date.parse(event.wall_time) - payload.duration_ms);
     if (event.event_type.endsWith('.failed') || payload.is_error === true || ['error', 'aborted'].includes(text(payload.stop_reason))) {
-      span.status = { code: 2, message: 'operation_failed' };
+      span.status = { code: 2, message: text(payload.error_code) || 'operation_failed' };
+      if (payload.error_code) attrs['langfuse.observation.status_message'] = text(payload.error_code);
       const error = payload.provider_error;
       if (error && typeof error === 'object' && !Array.isArray(error)) {
         attrs['langfuse.observation.metadata.provider_error'] = JSON.stringify(error);

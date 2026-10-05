@@ -30,13 +30,13 @@
           { "type": "json", "enabled": true },
           {
             "type": "llm",
-            "provider": "openrouter",
-            "model": "openai/gpt-6-luna",
+            "provider": "openai-codex",
+            "model": "gpt-6-luna",
             "reasoning": "off",
             "systemPrompt": "Summarize the conversation in one short sentence. Preserve the exact greeting. Omit redundant test instructions.",
             "maxOutputTokens": 128,
             "timeoutMs": 60000,
-            "temperature": 0
+            "temperature": null
           }
         ],
         "historyContextTokens": 0
@@ -62,13 +62,13 @@
           { "type": "json", "enabled": true },
           {
             "type": "llm",
-            "provider": "openrouter",
-            "model": "openai/gpt-6-luna",
+            "provider": "openai-codex",
+            "model": "gpt-6-luna",
             "reasoning": "off",
             "systemPrompt": "Summarize the conversation in one short sentence. Preserve the exact greeting. Omit redundant test instructions.",
             "maxOutputTokens": 128,
             "timeoutMs": 60000,
-            "temperature": 0
+            "temperature": null
           }
         ],
         "historyContextTokens": 0

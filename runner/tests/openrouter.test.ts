@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { setupOpenRouter } from '../src/openrouter.ts';
 import { parseSuite } from '../src/config.ts';
 import { streamSimple } from '@earendil-works/pi-ai/api/openai-completions';
+import { streamSimple as streamCodex } from '@earendil-works/pi-ai/api/openai-codex-responses';
 import type { Model, ThinkingLevel } from '@earendil-works/pi-ai';
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript';
 
@@ -13,6 +14,7 @@ test('OpenRouter setup preserves secrets and unrelated models and is repeatable'
     await setupOpenRouter(dir);
     const path = join(dir, '.secrets/pi/models.json');
     const config = JSON.parse(await readFile(path, 'utf8')) as { providers: Record<string, unknown> };
+    expect(config.providers['openai-codex']).toMatchObject({ models: [{ id: 'gpt-6-luna', api: 'openai-codex-responses' }] });
     config.providers.other = { models: [{ id: 'keep-me' }] };
     await writeFile(path, JSON.stringify(config));
     const envPath = join(dir, '.secrets/provider.env');
@@ -25,6 +27,10 @@ test('OpenRouter setup preserves secrets and unrelated models and is repeatable'
     expect((await stat(envPath)).mode & 0o777).toBe(0o600);
     const suite = parseSuite(JSON.parse(await readFile('configs/experiments/openrouter.json', 'utf8')));
     expect(suite.conditions.map(c => c.compaction.enabled)).toEqual([false, true]);
+    expect(suite.conditions.every(c => c.provider === 'openrouter' && c.model === 'moonshotai/kimi-k3')).toBe(true);
+    for (const condition of suite.conditions) {
+      expect(condition.compaction.pipeline.find(b => b.type === 'llm')).toMatchObject({ provider: 'openai-codex', model: 'gpt-6-luna' });
+    }
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -38,4 +44,17 @@ test('Luna reasoning off sends an explicit none effort to OpenRouter', async () 
     onPayload: value => { payload = value; throw new Error('Stop before network request'); },
   }).result();
   expect(payload).toMatchObject({ model: 'openai/gpt-6-luna', temperature: 0, reasoning: { effort: 'none' } });
+});
+
+test('Codex Luna reasoning off sends an explicit none effort on the Codex route', async () => {
+  const definition = JSON.parse(await readFile('configs/experiments/codex-models.json', 'utf8')) as Model<'openai-codex-responses'>;
+  const model = { ...definition, provider: 'openai-codex' };
+  const claims = Buffer.from(JSON.stringify({ 'https://api.openai.com/auth': { chatgpt_account_id: 'fixture-account' } })).toString('base64url');
+  let payload: unknown;
+  await streamCodex(model, normalizeContext({ messages: [{ role: 'user', content: 'Summarize.', timestamp: 0 }] }), {
+    apiKey: `fixture.${claims}.fixture`, reasoning: 'off' as ThinkingLevel, maxTokens: 128,
+    onPayload: value => { payload = value; throw new Error('Stop before network request'); },
+  }).result();
+  expect(payload).toMatchObject({ model: 'gpt-6-luna', reasoning: { effort: 'none' } });
+  expect(payload).not.toHaveProperty('temperature');
 });

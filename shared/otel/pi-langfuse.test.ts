@@ -68,3 +68,14 @@ test('main and auxiliary generations export Pi costs once, including replay of o
   }
   expect(projectEvent(event).attributes.some(a => a.key === 'langfuse.observation.cost_details')).toBe(false);
 });
+
+test('CLI tool outcomes are named and nested under bash without duplicate tool observations', () => {
+  const shell = projectEvent({ ...event, event_type: 'tool_call.completed', correlation: { tool_call_id: 'bash' }, payload: { tool_name: 'bash' } });
+  const cli = projectEvent({ ...event, event_type: 'tool_call.completed', correlation: { tool_call_id: 'cli-operation', parent_tool_call_id: 'bash' },
+    payload: { tool_name: 'edit', implementation: 'stub', invocation_surface: 'cli', is_error: true, error_code: 'not_implemented', duration_ms: 5 } });
+  expect(cli.name).toBe('tool/edit'); expect(cli.parentSpanId).toBe(shell.spanId); expect(cli.spanId).not.toBe(shell.spanId);
+  expect(cli.status?.code).toBe(2); expect(cli.status?.message).toBe('not_implemented');
+  expect(cli.attributes.find(a => a.key === 'langfuse.observation.metadata.implementation')?.value.stringValue).toBe('stub');
+  const start = projectEvent({ ...event, event_type: 'tool_call.started', payload: { tool_name: 'edit' } });
+  expect(start.attributes.find(a => a.key === 'langfuse.observation.type')?.value.stringValue).toBe('event');
+});

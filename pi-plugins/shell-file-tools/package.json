@@ -1,0 +1,10 @@
+{
+  "name": "@incremental-compaction/shell-file-tools",
+  "version": "0.1.0",
+  "type": "module",
+  "pi": { "extensions": ["./index.ts"] },
+  "bin": { "pi-file-read": "./bin/pi-file-read", "pi-file-edit": "./bin/pi-file-edit", "pi-file-write": "./bin/pi-file-write" },
+  "scripts": { "test": "bun test", "check": "tsc --noEmit" },
+  "peerDependencies": { "@earendil-works/pi-coding-agent": "0.86.1", "@earendil-works/pi-tui": "0.86.1", "typebox": "1.3.27" },
+  "devDependencies": { "@types/bun": "1.3.10", "typescript": "5.9.3" }
+}

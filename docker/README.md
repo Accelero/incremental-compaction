@@ -61,35 +61,36 @@ credential-refresh coordination are not implemented.
 
 ## Define a suite and vary parameters
 
-### OpenRouter: Kimi K3 with GPT-6 Luna compaction
+### OpenRouter Kimi K3 with Codex GPT-6 Luna compaction
 
 From the repository root, using Bun 1.4.2:
 
 ```sh
 bun run experiments:openrouter:setup
 # Edit docker/.secrets/provider.env and set OPENROUTER_API_KEY to your key.
+bun run experiments:auth  # Import an authenticated host Pi Codex login.
 bun run experiments:openrouter
 ```
 
 The dedicated [suite](../configs/experiments/openrouter.json) runs both raw and
 incremental conditions using `openrouter/moonshotai/kimi-k3` with `low` reasoning.
-Compaction uses `openrouter/openai/gpt-6-luna` with reasoning `off`, a 256-token
+Compaction uses `openai-codex/gpt-6-luna` with reasoning `off`, a 256-token
 output cap, and a 60-second timeout. This is a small live smoke suite with an
 80-token compaction threshold, not a production benchmark configuration.
 
-Setup preserves existing credentials and model definitions. It adds Luna to
+Setup preserves existing credentials and model definitions. It adds Luna routes to
 `docker/.secrets/pi/models.json`, because Pi 0.86.1's bundled catalog lacks it.
 Compose loads `OPENROUTER_API_KEY` from the ignored `provider.env`; each task
-copies the custom model configuration into its fresh Pi home. No Pi/OpenAI login
-or image rebuild is needed. Both models use the OpenRouter account and incur real
-usage charges. Keep the key in the ignored file, never in suite JSON or commands.
+copies the custom model configuration and Pi OAuth credentials into its fresh Pi
+home. Kimi uses OpenRouter credit; Luna uses the saved Codex login. No image
+rebuild is needed after credential/model changes. Keep credentials in the ignored
+secret files, never in suite JSON or commands.
 
-The [Luna definition](../configs/experiments/openrouter-models.json) maps `off` to
-OpenRouter's `reasoning.effort: "none"`; it does not merely hide reasoning text.
-Model metadata and base prices were checked against the
-[OpenRouter model catalog](https://openrouter.ai/api/v1/models) on 2026-09-23.
-Prices are informational Pi metadata; tiered/provider pricing still requires
-analysis and is not an authoritative cost calculation.
+The [Codex Luna definition](../configs/experiments/codex-models.json) maps `off` to
+`reasoning.effort: "none"`. Its context budget is 272,000 tokens, matching this
+machine's Codex catalog. The optional [OpenRouter definition](../configs/experiments/openrouter-models.json)
+remains available for explicitly configured API-key-only runs. Prices are
+informational API metadata, not authoritative Codex subscription costs.
 
 For a two-request greeting test per condition:
 
@@ -289,8 +290,9 @@ are `PI_TELEMETRY_RECORD_CONTENTS=1` and `PI_TELEMETRY_EXPORT_CONTENTS=1`.
 Experiment conditions support optional `temperature` (0–2). The runner loads a
 sampling extension before telemetry to set this field on each main provider
 payload, independently of compaction. LLM compaction pipeline blocks separately
-support `temperature`, passed through Pi's stream options. All experiment configurations request 0 for both; the suite parser also defaults
-omitted main and auxiliary temperatures to 0. Explicit overrides remain supported.
+support `temperature`, passed through Pi's stream options. The suite parser defaults
+omitted main and auxiliary temperatures to 0. Explicit `null` omits the parameter;
+Codex Luna blocks use this because Codex rejects temperature. Numeric overrides remain supported.
 Standalone Pi/plugin usage outside the runner preserves provider defaults on omission. Recorded request contents
 show the value sent; `temperature_requested` metadata is not confirmation that a
 provider honored it. In particular, Luna does not advertise temperature support.

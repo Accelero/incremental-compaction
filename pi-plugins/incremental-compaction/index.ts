@@ -39,7 +39,7 @@ export default function incrementalCompaction(pi: ExtensionAPI) {
       const response = await context.modelRegistry.streamSimple(model, {
         systemPrompt: `${String(block.systemPrompt)}\n\n${COMPACTION_SYSTEM_RULES}`,
         messages: [{ role: "user", content: text, timestamp: Date.now() }],
-      }, { temperature: block.temperature as number | undefined, reasoning: block.reasoning as ThinkingLevel | undefined, maxTokens: Number(block.maxOutputTokens), signal: AbortSignal.timeout(Number(block.timeoutMs)),
+      }, { temperature: (block.temperature ?? undefined) as number | undefined, reasoning: block.reasoning as ThinkingLevel | undefined, maxTokens: Number(block.maxOutputTokens), signal: AbortSignal.timeout(Number(block.timeoutMs)),
         onPayload: payload => { emitContent("incremental.aux_call.request_content", payload, ids, { ...metadata, capture_stage: "provider_payload" }); },
       }).result();
       emitContent("incremental.aux_call.response_content", response, ids, metadata);

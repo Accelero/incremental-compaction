@@ -10,7 +10,10 @@ test("auxiliary request uses separate model and prompt, usage stays exact, telem
   try {
     const path = join(dir, "config.json");
     writeFileSync(path, JSON.stringify({ enabled: true, telemetry: true, thresholdTokens: 10, failurePolicy: "retain", pipeline: [{ type: "llm", provider: "fixture", model: "small", systemPrompt: "preserve facts", maxOutputTokens: 100, timeoutMs: 1000, reasoning: "off" }] }));
-    for (const broken of [false, true]) {
+    for (const temperature of [undefined, null, 0, 0.7]) for (const broken of [false, true]) {
+      const config = JSON.parse(await Bun.file(path).text()) as { pipeline: { temperature?: number | null }[] };
+      config.pipeline[0].temperature = temperature;
+      writeFileSync(path, JSON.stringify(config));
       type Hook = (event: ContextEvent, ctx: ExtensionContext) => Promise<ContextEventResult | undefined>;
       const hooks = new Map<string, Hook>(); const events: { event_type: string; payload: { usage_reported: unknown; usage_normalized: { cache_write_tokens: number | null; reasoning_tokens: number | null }; role: string } }[] = [];
       const hook = (name: string): Hook => { const fn = hooks.get(name); if (!fn) throw new Error("Missing hook"); return fn; }; let calls = 0;
@@ -19,7 +22,7 @@ test("auxiliary request uses separate model and prompt, usage stays exact, telem
       const model = { id: "small" };
       const ctx = { sessionManager: { getSessionId: () => "session" }, modelRegistry: {
         find: (provider: string, id: string) => { expect([provider, id]).toEqual(["fixture", "small"]); return model; },
-        streamSimple: (m: unknown, request: { systemPrompt: string; messages: { content: string }[] }, options: { maxTokens: number; reasoning: string }) => { calls++; expect(m).toBe(model); expect(request.systemPrompt).toContain("preserve facts"); expect(request.systemPrompt).toContain("COMPRESSION_TARGET"); expect(request.systemPrompt).toContain("REFERENCE_CONTEXT"); expect(options.maxTokens).toBe(100); expect(options.reasoning).toBe("off"); return { result: () => Promise.resolve({ usage, stopReason: "stop", content: [{ type: "text", text: fixtureCompression(request.messages[0].content) }] }) }; },
+        streamSimple: (m: unknown, request: { systemPrompt: string; messages: { content: string }[] }, options: { maxTokens: number; reasoning: string; temperature?: number }) => { calls++; expect(m).toBe(model); expect(request.systemPrompt).toContain("preserve facts"); expect(request.systemPrompt).toContain("COMPRESSION_TARGET"); expect(request.systemPrompt).toContain("REFERENCE_CONTEXT"); expect(options.maxTokens).toBe(100); expect(options.reasoning).toBe("off"); expect(options.temperature).toBe(temperature ?? undefined); return { result: () => Promise.resolve({ usage, stopReason: "stop", content: [{ type: "text", text: fixtureCompression(request.messages[0].content) }] }) }; },
       } };
       await hook("session_start")({ type: "context", messages: [] }, ctx as unknown as ExtensionContext);
       const messages = ["prefix", "x".repeat(4000), "latest"].map(content => ({ role: "user" as const, content, timestamp: 1 }));

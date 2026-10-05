@@ -1,0 +1,12 @@
+{
+  "enabled": true,
+  "telemetry": true,
+  "implementation": "stub",
+  "feedbackTimeoutMs": 250,
+  "maxFrameBytes": 65536,
+  "maxConnections": 32,
+  "maxOperationsPerCommand": 128,
+  "maxEventsPerCommand": 1024,
+  "maxDisplayCommands": 64,
+  "maxDisplayBytes": 1048576
+}

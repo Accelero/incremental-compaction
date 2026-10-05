@@ -28,13 +28,21 @@ test('sampling hook explicitly sends zero and leaves unset runs unchanged', () =
 test('experiment configs validate temperatures for main and auxiliary independently', () => {
   const suite = JSON.parse(readFileSync('configs/experiments/swebench-live-falcon-max-pair.json', 'utf8')) as ReturnType<typeof parseSuite>;
   expect(parseSuite(suite).conditions[0].temperature).toBe(0);
-  expect(parseSuite(suite).conditions[0].compaction.pipeline.filter(b => b.type === 'llm')[0].temperature).toBe(0);
+  expect(parseSuite(suite).conditions[0].compaction.pipeline.filter(b => b.type === 'llm')[0].temperature).toBeNull();
   for (const value of [-1, 3, NaN]) {
     const main = structuredClone(suite); main.conditions[0].temperature = value;
     expect(() => parseSuite(main)).toThrow('Invalid temperature');
     const auxiliary = structuredClone(suite); auxiliary.conditions[0].compaction.pipeline.filter(b => b.type === 'llm')[0].temperature = value;
     expect(() => parseSuite(auxiliary)).toThrow('Invalid llm.temperature');
   }
+});
+
+test('explicit null preserves provider sampling defaults for main and auxiliary calls', () => {
+  const suite = JSON.parse(readFileSync('configs/experiments/openrouter-hello.json', 'utf8')) as ReturnType<typeof parseSuite>;
+  suite.conditions[0].temperature = null;
+  const parsed = parseSuite(suite);
+  expect(parsed.conditions[0].temperature).toBeNull();
+  expect(parsed.conditions[0].compaction.pipeline.find(b => b.type === 'llm')?.temperature).toBeNull();
 });
 
 test('all experiments default omitted sampling to zero while honoring explicit overrides', () => {

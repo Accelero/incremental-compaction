@@ -21,6 +21,22 @@ For a fixture-only check without Docker or a live Langfuse server:
 bun run experiments:smoke:local
 ```
 
+## Shell file tools experiments
+
+The optional [shell-file-tools plugin](pi-plugins/shell-file-tools/README.md) bundles
+placeholder read/edit/write CLIs, JSON feedback over Unix sockets, Pi tool-feed
+rendering, and per-implementation tool metrics. Normal placeholder operations fail
+without changing files; `--feedback-test` exercises synthetic notices/diffs.
+Select `fileTools` per condition, or omit it for default Pi.
+
+```sh
+bun runner/src/suite.ts configs/experiments/file-tools-smoke.json --local
+bun runner/src/smoke-file-tools.ts --build
+```
+
+The second command runs isolated keyless containers with networking disabled. See
+the plugin README for standalone use, configuration and SSH socket forwarding.
+
 ## Credentials and configuration
 
 Initialization generates the infrastructure passwords, Langfuse administrator account, project API keys, and encryption secrets. You do not need to obtain these from another service. To initialize explicitly without starting anything:
@@ -61,9 +77,9 @@ Then run the small live suite:
 bun run experiments:openrouter
 ```
 
-This uses **Kimi K3** (`moonshotai/kimi-k3`) as the main model and **GPT-6 Luna** (`openai/gpt-6-luna`) for compaction, both through OpenRouter. Your OpenRouter account needs credit and access to both models. These are paid requests. No OpenAI browser login or Pi OAuth login is needed: Compose injects the API key into the container, and Pi uses it to authenticate to OpenRouter.
+This uses **Kimi K3** (`openrouter/moonshotai/kimi-k3`) as the main model and **GPT-6 Luna** (`openai-codex/gpt-6-luna`) for compaction. Kimi uses your OpenRouter API key and account credit. Luna uses Pi's saved Codex OAuth login; import an authenticated host Pi login with `bun run experiments:auth`. Both credentials are required for incremental conditions.
 
-The setup command adds the custom Luna definition to `docker/.secrets/pi/models.json`, preserving existing keys and definitions. Pi's bundled catalog does not include this model. The committed definition is [openrouter-models.json](configs/experiments/openrouter-models.json); Luna reasoning `off` maps to provider effort `none`. No image rebuild is needed after changing the key or model definitions.
+The setup command adds custom Luna definitions to `docker/.secrets/pi/models.json`, preserving existing keys and definitions. The Codex route uses [codex-models.json](configs/experiments/codex-models.json); its 272,000-token context budget matches the local Codex catalog, and reasoning `off` sends effort `none`. The optional OpenRouter definition remains in [openrouter-models.json](configs/experiments/openrouter-models.json). Pricing fields are informational API metadata, not authoritative Codex subscription costs. No image rebuild is needed after changing credentials or model definitions.
 
 The default [OpenRouter suite](configs/experiments/openrouter.json) is a small integration test with Kimi reasoning `low`, not a full benchmark. For two greeting requests per condition, with compaction before every request and no extra auxiliary context:
 
@@ -126,10 +142,10 @@ Copy an existing suite into `configs/experiments/` and edit it. This complete ex
           { "type": "json", "enabled": true },
           {
             "type": "llm",
-            "provider": "openrouter",
-            "model": "openai/gpt-6-luna",
+            "provider": "openai-codex",
+            "model": "gpt-6-luna",
             "reasoning": "off",
-            "temperature": 0,
+            "temperature": null,
             "systemPrompt": "Compress faithfully and neutrally. Preserve exact code, data, errors, conclusions, and task requirements. Do not add advice or invent information.",
             "maxOutputTokens": 4096,
             "timeoutMs": 90000
@@ -152,7 +168,7 @@ To compare with raw history, duplicate the condition, set its `id` to `raw`, and
 | Task `repo` | Source snapshot path, resolved relative to the suite JSON. Copied independently for every run. |
 | Task `prompts` | Ordered user prompts in one Pi session. Software benchmark tasks normally use one issue prompt. |
 | `provider`, `model`, `reasoning` | Explicit main-model selection. Supported reasoning depends on the provider/model. |
-| `temperature` | Main-model sampling temperature; defaults to 0. Auxiliary temperature is configured separately and also defaults to 0 in suites. |
+| `temperature` | Main-model sampling temperature; defaults to 0. Auxiliary temperature is configured separately and also defaults to 0 in suites. Explicit `null` omits the parameter; use it for Codex Luna. |
 | `tools`, `timeoutSeconds` | Enabled Pi tools and task timeout. An empty tools list disables tools. |
 | `nativeCompaction` | Pi's native compaction; defaults to disabled for these experiments. |
 | `thresholdTokens` | Estimated uncompressed-tail token threshold. `0` compacts before every API request, including tool continuations and the first prompt. |
