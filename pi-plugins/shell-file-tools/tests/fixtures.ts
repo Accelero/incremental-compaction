@@ -10,7 +10,7 @@ export async function cli(operation: string, args: string[], env: NodeJS.Process
   const child = Bun.spawn([path, ...args], { env, cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   const timer = setTimeout(() => child.kill(), 3000);
   try {
-    const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+    const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).arrayBuffer().then(bytes => Buffer.from(bytes).toString('utf8')), new Response(child.stderr).text()]);
     return { code, stdout, stderr };
   } finally { clearTimeout(timer); }
 }

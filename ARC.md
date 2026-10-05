@@ -86,19 +86,32 @@ extension. An explicit configuration enables it after telemetry-core and
 pi-telemetry; incremental compaction remains independently selectable. Without
 configuration, or with `enabled: false`, it does not register overrides, change
 tools/prompts, or start IPC. Enabled sessions remove native read/edit/write/grep/
-find/ls from the active tool set and wrap bash through public Pi tool factories.
+find/ls/powershell from the active tool set and wrap bash through public Pi tool factories.
 Bundled Node-backed shell CLIs are placed on PATH only in child shell environments.
 
-The next implementation defined in `PLAN.md` keeps bundled read/edit CLIs and uses
+The Pi-compatible implementation defined in `PLAN.md` keeps bundled read/edit CLIs and uses
 ordinary bash commands for write, grep, find, and ls operations. Native tools for
 those operations are removed from the enabled surface; prompt guidance directs
 content search and file discovery to `rg`, which must be available on the child
 shell PATH. PowerShell is also removed from the enabled tool set and prompt, with
-no replacement. The scaffold currently still bundles a write placeholder and has
-not yet implemented that PowerShell removal. The first real editor mirrors pinned
-Pi 0.86.1 semantics; alternative algorithms follow verified parity. Ordinary shell
+no replacement. The first real editor mirrors pinned Pi 0.86.1 semantics through
+the public edit factory, with a per-file cross-process lock around each CLI
+mutation in addition to Pi's in-process queue. Locks use canonical paths in a
+private per-user temporary directory so writable files remain editable even when
+their parent directory is read-only. Alternative algorithms follow
+verified parity. Ordinary shell
 commands do not produce fabricated CLI-operation events. The optional feedback
 socket remains independent of execution and file-operation state.
+
+The bash wrapper captures stdout and stderr separately before decoding, using
+Pi's public shell configuration and bash result formatter. Only an entire stdout
+stream containing one validated supported image becomes native Pi image content.
+The public read factory owns image decoding, conversion, resizing and capability
+notes. Mixed, invalid, oversized and non-image output retains native text handling;
+audio/video attachments are out of scope. Pipes and redirections retain their raw
+bytes. Model-visible images derive from final captured stdout, never feedback
+events or the fact a CLI read a file. The JSON socket remains metadata/display
+feedback only; normal Pi tool results own model-visible text/image content.
 
 The extension owns a private per-session Unix stream socket and validates
 versioned NDJSON feedback. A harness-issued command ID maps CLI operation IDs to

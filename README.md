@@ -24,13 +24,14 @@ bun run experiments:smoke:local
 ## Shell file tools experiments
 
 The optional [shell-file-tools plugin](pi-plugins/shell-file-tools/README.md) bundles
-placeholder read/edit/write CLIs, JSON feedback over Unix sockets, Pi tool-feed
-rendering, and per-implementation tool metrics. Normal placeholder operations fail
-without changing files; `--feedback-test` exercises synthetic notices/diffs.
+Pi-compatible read/edit CLIs, JSON feedback over Unix sockets, Pi tool-feed
+rendering, and per-implementation tool metrics. Single-image bash stdout becomes
+a native Pi image attachment; pipes and redirections preserve binary bytes.
+`--feedback-test` exercises synthetic notices/diffs; a selectable stub mode remains.
 Select `fileTools` per condition, or omit it for default Pi.
 
 ```sh
-bun runner/src/suite.ts configs/experiments/file-tools-smoke.json --local
+bun runner/src/suite.ts configs/experiments/file-tools-parity.json --local
 bun runner/src/smoke-file-tools.ts --build
 ```
 

@@ -1,0 +1,6 @@
+{
+  "enabled": true,
+  "telemetry": true,
+  "implementation": "pi_builtin",
+  "maxImageBytes": 16777216
+}

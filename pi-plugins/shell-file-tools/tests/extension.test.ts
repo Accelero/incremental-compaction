@@ -14,10 +14,10 @@ test("enabled plugin shadows file tools, preserves shell semantics, records meta
     const hooks = new Map<string, (event: unknown, ctx: ExtensionContext) => unknown>();
     const bus = createEventBus(), events: TelemetryEvent[] = [], entries: unknown[] = [];
     bus.on("experiment:telemetry:v1", (event: unknown) => events.push(event as TelemetryEvent));
-    let active = ["read", "edit", "write", "bash", "grep", "custom"], bash: ReturnType<typeof createBashToolDefinition> | undefined;
-    if (enabled !== undefined) await writeFile(path, JSON.stringify({ enabled, telemetry }));
+    let active = ["read", "edit", "write", "bash", "grep", "find", "ls", "powershell", "custom"], bash: ReturnType<typeof createBashToolDefinition> | undefined;
+    if (enabled !== undefined) await writeFile(path, JSON.stringify({ enabled, telemetry, implementation: "stub" }));
     const ctx = { cwd: dir, hasUI: false, sessionManager: SessionManager.inMemory(dir) } as unknown as ExtensionContext;
-    extension({ registerFlag() {}, getFlag: () => enabled === undefined ? undefined : path, events: bus,
+    extension({ registerFlag() {}, exec: () => Promise.resolve({ code: 0, stdout: "/usr/bin/rg", stderr: "" }), getFlag: () => enabled === undefined ? undefined : path, events: bus,
       on: (name: string, handler: (event: unknown, ctx: ExtensionContext) => unknown) => hooks.set(name, handler),
       registerTool: (tool: ReturnType<typeof createBashToolDefinition>) => { bash = tool; }, getActiveTools: () => active,
       setActiveTools: (names: string[]) => { active = names; }, appendEntry: (_type: string, data: unknown) => entries.push(data),
@@ -50,4 +50,27 @@ test("enabled plugin shadows file tools, preserves shell semantics, records meta
     } finally { await hook("session_shutdown"); listener?.mockRestore(); bus.clear(); }
   }
   await rm(dir, { recursive: true, force: true });
+});
+
+test('missing ripgrep reports the prerequisite without applying a partial tool or prompt switch', async () => {
+  const dir = await mkdtemp('/tmp/pi-file-tools-prerequisite-'), bus = createEventBus();
+  const previous = process.env.PATH;
+  const path = join(dir, 'config.json'); await writeFile(path, JSON.stringify({ enabled: true }));
+  const hooks = new Map<string, (event: unknown, ctx: ExtensionContext) => unknown>();
+  let registered = false, selected = ['read', 'edit', 'bash'];
+  const ctx = { cwd: dir, hasUI: false, sessionManager: SessionManager.inMemory(dir) } as unknown as ExtensionContext;
+  extension({ registerFlag() {}, getFlag: () => path, events: bus,
+    on: (name: string, handler: (event: unknown, ctx: ExtensionContext) => unknown) => hooks.set(name, handler),
+    registerTool: () => { registered = true; }, getActiveTools: () => selected, setActiveTools: (tools: string[]) => { selected = tools; }, appendEntry() {},
+  } as unknown as ExtensionAPI);
+  try {
+    process.env.PATH = dir;
+    const error: unknown = await Promise.resolve(hooks.get('session_start')?.({}, ctx)).catch((e: unknown) => e);
+    expect(String(error)).toContain('requires ripgrep'); expect(registered).toBe(false); expect(selected).toEqual(['read', 'edit', 'bash']);
+    const prompt = { systemPromptOptions: { selectedTools: [...selected], sections: {} } };
+    await hooks.get('before_agent_start')?.(prompt, ctx);
+    expect(prompt.systemPromptOptions.selectedTools).toEqual(selected); expect(prompt.systemPromptOptions.sections).toEqual({});
+  } finally {
+    process.env.PATH = previous; await hooks.get('session_shutdown')?.({}, ctx); bus.clear(); await rm(dir, { recursive: true, force: true });
+  }
 });

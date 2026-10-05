@@ -1,7 +1,7 @@
 # Shell File Tools Implementation Plan
 
 - **Architecture:** [ARC.md](./ARC.md)
-- **Status:** Scaffold complete; next implementation is Pi-compatible CLI editing and shell guidance
+- **Status:** Scaffold and Pi-compatible CLI/image implementation complete; alternative algorithms are next
 - **Date:** 2026-10-05
 
 ## Scope
@@ -13,7 +13,7 @@ commands for writing, searching, finding files, and listing directories.
 
 The first implementation prepares the plugin, tool selection, prompt guidance,
 CLI placeholders, and a separate feedback channel. That scaffold is complete. The
-first real editor will mirror the installed vanilla Pi 0.86.1 edit behavior so the
+first real editor mirrors the installed vanilla Pi 0.86.1 edit behavior so the
 initial comparison changes the invocation surface while keeping the edit algorithm
 the same. Alternative edit algorithms come after this parity implementation.
 
@@ -31,8 +31,8 @@ the same. Alternative edit algorithms come after this parity implementation.
   Do not provide a PowerShell replacement; retain unrelated custom tools.
 - Keep bundled read/edit CLIs in scope. Use ordinary shell commands for write,
   grep, find, and ls operations; do not add dedicated CLI wrappers for those four
-  operations. Retire the scaffold's `pi-file-write` placeholder from the exposed
-  command surface in the next implementation.
+  operations. The scaffold's `pi-file-write` placeholder is retired from the exposed
+  command surface.
 - Adapt the tool context and system prompt to describe the available shell commands,
   and explain the bundled editor's arguments, batching, results, and errors. Direct
   the model to call it through `bash`; remove conflicting native tool guidance and
@@ -283,10 +283,11 @@ Use the existing telemetry stack and shared event channel for both conditions.
    tool projection needed for the reliability comparison. Validate with fixtures;
    run real comparisons after an actual edit implementation exists.
 
-## Next implementation: Pi-compatible CLI tools and shell context
+## Pi-compatible CLI tools and shell context
 
-The following decisions supersede the scaffold's placeholder command surface;
-they are planned changes, not claims that the existing stubs implement editing.
+The following decisions supersede the scaffold's placeholder command surface and
+are implemented. Explicit stub mode remains available for synthetic integration
+checks; `pi_builtin` is the default enabled implementation.
 
 | Native operation | Enabled plugin behavior |
 | --- | --- |
@@ -331,7 +332,7 @@ they are planned changes, not claims that the existing stubs implement editing.
 
 ### Bash stdout image handling
 
-This is planned behavior for the enabled plugin. Reuse native Pi image processing,
+This behavior is implemented for the enabled plugin. Reuse native Pi image processing,
 model capability handling, and tool-result content blocks through public APIs;
 do not implement a parallel image transport or provider-specific message builder.
 
@@ -370,6 +371,39 @@ text/mixed/multiple-image/invalid-image fallback, supported and unsupported mode
 native Pi image processing, byte-preserving pipes/redirections, size limits,
 cancellation and cleanup, and unchanged omitted/disabled-plugin behavior.
 
+## Pi-compatible implementation completion evidence
+
+- Bundled read/edit CLIs accept a JSON argument or `-` for JSON on stdin. They use
+  Pi 0.86.1 public factories and preserve native text/error wording. The editor
+  supports native compatibility argument preparation and per-file cross-process
+  locking independently of the feedback socket.
+- Enabled sessions remove native read/edit/write/grep/find/ls/powershell, retire
+  the write CLI, verify `rg` using the actual child bash environment, and provide
+  shell/CLI prompt guidance. Omitted/disabled sessions retain default behavior.
+- Raw image stdout preserves pipes/redirections. Single-image detection covers
+  PNG/JPEG/GIF/WebP/BMP boundaries, delegates decoding/conversion/resizing and
+  model capability handling to native Pi, and preserves image/error association
+  in bash results. Mixed/invalid/oversized output retains native text handling.
+  Raw stdout/stderr capture defaults to 16 MiB each, configurable up to 64 MiB;
+  exceeding that limit disables attachment translation, not command execution.
+- Differential and integration tests cover edit normalization, uniqueness,
+  overlaps, batching, no-ops, BOM/CRLF, errors, text read truncation/continuation,
+  concurrent processes, editing with a read-only parent directory, standalone
+  execution, optional socket feedback, missing-ripgrep startup behavior, image
+  formats, fragmented output, stderr, cancellation, and binary pipes/redirections.
+  An installed-Pi model-loop fixture confirms the image reaches the next request
+  in its correlated bash tool result.
+- `bun run check` passes ESLint, TypeScript and 125 tests across 30 files.
+- The local paired fixture report is
+  `artifacts/experiments/batch-0296b8a0-2947-4b08-8e16-da12bd8ae1be/report.html`.
+  Both native and CLI surfaces record one successful and one intentionally failed
+  real edit, with complete telemetry coverage and the same resulting file.
+- Container smoke runs scaffold and real parity suites with networking disabled;
+  final completion evidence is indexed at
+  `artifacts/file-tools-smoke/run-otFFLg/smoke.json`. These
+  controlled fixtures verify integration/parity, not empirical reliability gains.
+  Real SSH deployment and comparative task benchmarks remain future work.
+
 ## Later experiments: alternative edit implementations
 
 After Pi parity is verified, add selectable strict replacement, apply-patch, or
@@ -396,8 +430,8 @@ are implemented. Ordinary placeholder calls return `not_implemented`; explicit
   `artifacts/experiments/batch-cf7561bd-7800-4062-b492-39f32d098ba5/report.html`.
 - Real SSH host forwarding and real edit reliability comparisons were not run.
   The local Unix relay verifies the forwarded wire contract; the Pi-compatible
-  editor and revised shell guidance are the next implementation above, followed
-  by comparative benchmark runs and alternative algorithms.
+  editor and revised shell guidance are completed above. Comparative benchmark
+  runs and alternative algorithms remain future work.
 
 ## Verification and completion criteria for the scaffold
 
@@ -429,4 +463,4 @@ are implemented. Ordinary placeholder calls return `not_implemented`; explicit
 - Run `bun run check` and resolve all lint, TypeScript, and test failures. Before any
   commit, run `bun run lint` from the repository root and the required checks.
 - Deliver the switchable plugin and bundled CLI scaffolding; the Pi-compatible
-  editor and revised shell guidance are the next implementation described above.
+  editor and revised shell guidance are completed in the milestone above.

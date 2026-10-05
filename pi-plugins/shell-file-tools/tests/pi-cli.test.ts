@@ -8,7 +8,7 @@ test.skipIf(!pi)("installed Pi selects default or CLI tools and records independ
   const dir = await mkdtemp("/tmp/shell-file-tools-pi-");
   try {
     for (const mode of ["omitted", "disabled", "enabled", "enabled-recorded"]) {
-      const config = join(dir, `${mode}.json`); await writeFile(config, JSON.stringify({ enabled: mode.startsWith("enabled") }));
+      const config = join(dir, `${mode}.json`); await writeFile(config, JSON.stringify({ enabled: mode.startsWith("enabled"), implementation: "stub" }));
       const cwd = join(dir, mode); await Bun.$`mkdir -p ${cwd}`.quiet();
       await writeFile(join(cwd, "README.txt"), "unchanged fixture\n");
       const child = Bun.spawn([pi, "--offline", "--no-extensions", "--no-skills", "--no-context-files", "--no-prompt-templates", "--no-themes",
@@ -52,3 +52,26 @@ test.skipIf(!pi)("installed Pi selects default or CLI tools and records independ
     }
   } finally { await rm(dir, { recursive: true, force: true }); }
 }, 50000);
+
+test.skipIf(!pi)('installed Pi receives stdout images in the correlated bash result on the next model request', async () => {
+  if (!pi) throw new Error('Missing pi');
+  const dir = await mkdtemp('/tmp/pi-stdout-image-');
+  try {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
+    await writeFile(join(dir, 'image.png'), png);
+    const config = join(dir, 'config.json'); await writeFile(config, JSON.stringify({ enabled: true }));
+    const child = Bun.spawn([pi, '--offline', '--no-extensions', '--no-skills', '--no-context-files', '--no-prompt-templates', '--no-themes',
+      '-e', resolve(import.meta.dir, '../index.ts'), '-e', resolve(import.meta.dir, '../../../runner/fixtures/provider.ts'),
+      '--shell-file-tools-config', config, '--provider', 'experiment-fixture', '--model', 'fixture', '--mode', 'json',
+      '--session-dir', join(dir, 'sessions'), '-p', '[fixture:stdout-image] Inspect image stdout.'],
+    { cwd: dir, env: { ...process.env, PI_CODING_AGENT_DIR: join(dir, 'agent') }, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' });
+    const timer = setTimeout(() => child.kill(), 15000);
+    try {
+      const [code, out, error] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+      expect(code).toBe(0); expect(error).toBe(''); expect(out).toContain('stdout image received');
+      const files = await readdir(join(dir, 'sessions'));
+      const session = await readFile(join(dir, 'sessions', files.find(f => f.endsWith('.jsonl')) ?? ''), 'utf8');
+      expect(session).toContain('"type":"image"'); expect(session).toContain('"toolCallId":"fixture-stdout-image"');
+    } finally { clearTimeout(timer); }
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}, 20000);

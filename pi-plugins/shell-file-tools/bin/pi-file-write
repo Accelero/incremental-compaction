@@ -1,3 +1,0 @@
-#!/usr/bin/env node
-import { runStub } from '../lib/stub.mjs';
-await runStub('write', process.argv.slice(2));

@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "id": "shell-file-tools-parity-v1",
+  "repetitions": 1,
+  "tasks": [
+    {
+      "id": "file-parity",
+      "repo": "../../runner/fixtures/file-tools-repo",
+      "prompts": [
+        "[fixture:native-files] Exercise real Pi-compatible file tools."
+      ]
+    }
+  ],
+  "conditions": [
+    {
+      "id": "native-default",
+      "provider": "experiment-fixture",
+      "model": "fixture",
+      "reasoning": "off",
+      "fixture": true,
+      "tools": [
+        "read",
+        "bash",
+        "edit",
+        "write"
+      ],
+      "timeoutSeconds": 60,
+      "compaction": {
+        "enabled": false,
+        "thresholdTokens": 80,
+        "telemetry": true,
+        "failurePolicy": "retain",
+        "pipeline": [
+          {
+            "type": "terminal",
+            "enabled": true
+          },
+          {
+            "type": "json",
+            "enabled": true
+          },
+          {
+            "type": "llm",
+            "provider": "experiment-fixture",
+            "model": "fixture",
+            "reasoning": "off",
+            "systemPrompt": "Summarize the synthetic notes briefly.",
+            "maxOutputTokens": 64,
+            "timeoutMs": 10000,
+            "temperature": 0
+          }
+        ],
+        "historyContextTokens": 0
+      },
+      "recordContents": false,
+      "exportContents": false,
+      "temperature": 0
+    },
+    {
+      "id": "native-cli",
+      "provider": "experiment-fixture",
+      "model": "fixture",
+      "reasoning": "off",
+      "fixture": true,
+      "tools": [
+        "read",
+        "bash",
+        "edit",
+        "write"
+      ],
+      "timeoutSeconds": 60,
+      "compaction": {
+        "enabled": false,
+        "thresholdTokens": 80,
+        "telemetry": true,
+        "failurePolicy": "retain",
+        "pipeline": [
+          {
+            "type": "terminal",
+            "enabled": true
+          },
+          {
+            "type": "json",
+            "enabled": true
+          },
+          {
+            "type": "llm",
+            "provider": "experiment-fixture",
+            "model": "fixture",
+            "reasoning": "off",
+            "systemPrompt": "Summarize the synthetic notes briefly.",
+            "maxOutputTokens": 64,
+            "timeoutMs": 10000,
+            "temperature": 0
+          }
+        ],
+        "historyContextTokens": 0
+      },
+      "recordContents": false,
+      "exportContents": false,
+      "temperature": 0,
+      "fileTools": {
+        "enabled": true,
+        "implementation": "pi_builtin",
+        "telemetry": true
+      }
+    }
+  ]
+}

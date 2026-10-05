@@ -26,7 +26,8 @@ async function frames(path: string, parts: string[], count: number): Promise<{ a
 test("JSON schema, semantic validation, safe presentation and redaction", () => {
   expect(FeedbackSchema.type).toBe("object");
   expect(parseConfig({ enabled: false }).enabled).toBe(false);
-  for (const config of [{ enabled: "yes" }, { maxFrameBytes: 0 }, { implementation: "unknown" }, { extra: true }]) expect(() => parseConfig(config)).toThrow();
+  expect(parseConfig({}).implementation).toBe("pi_builtin");
+  for (const config of [{ enabled: "yes" }, { maxFrameBytes: 0 }, { maxImageBytes: 0 }, { maxImageBytes: 67108865 }, { implementation: "unknown" }, { extra: true }]) expect(() => parseConfig(config)).toThrow();
   const event = feedback("command"); expect(parseFeedback(event)).toEqual(event);
   for (const wrong of [{ ...event, version: 2 }, { ...event, unknown: true }, { ...event, timestamp: "invalid" }, { ...event, phase: "completed" },
     { ...event, presentation: { ...event.presentation, summary: "\u001b[31m" } }, { ...event, input: { ...event.input, files: [{ path: "x", lines: { start: 9, end: 1 } }] } }]) expect(() => parseFeedback(wrong)).toThrow();
@@ -66,10 +67,10 @@ test("bundled CLIs emit synthetic read/diff fixtures and real stub failures with
   const dir = await mkdtemp("/tmp/file-tools-cli-"); const channel = new FeedbackChannel(defaults), received: Feedback[] = [];
   await channel.start();
   const command = channel.openCommand(event => received.push(event));
-  const env = { PATH: process.env.PATH, PI_FILE_TOOLS_SOCKET: channel.path, PI_FILE_TOOLS_COMMAND_ID: command };
+  const env = { PATH: process.env.PATH, PI_FILE_TOOLS_SOCKET: channel.path, PI_FILE_TOOLS_COMMAND_ID: command, PI_FILE_TOOLS_IMPLEMENTATION: "stub" };
   try {
     await writeFile(join(dir, "file.txt"), "original\n");
-    const results = await Promise.all([cli("read", ["--feedback-test", "file.txt"], env, dir), cli("edit", ["--feedback-test", "file.txt"], env, dir), cli("write", ["file.txt"], env, dir)]);
+    const results = await Promise.all([cli("read", ["--feedback-test", "file.txt"], env, dir), cli("edit", ["--feedback-test", "file.txt"], env, dir), cli("edit", ["file.txt"], env, dir)]);
     expect(results.map(r => r.code)).toEqual([0, 0, 1]);
     expect(results[0].stderr).toBe(""); expect(results[1].stdout).toContain('"files_changed":false');
     expect(results[2].stdout).toBe(""); expect(results[2].stderr).toContain("not_implemented");

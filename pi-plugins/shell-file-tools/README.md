@@ -1,10 +1,15 @@
 # Shell file tools
 
 An optional vanilla Pi extension that replaces the active read/edit/write/grep/find/ls
-surface with shell-based file CLIs. Bash retains Pi's execution, output truncation,
+surface (including powershell) with bash commands and bundled read/edit CLIs. Bash uses Pi's output truncation,
 timeout, cancellation and standard rendering. Other custom tools remain available.
-The package bundles its CLIs; no separate tool installation is required. Pi and Node.js
-are required. Current CLIs are placeholders: **no actual reads or edits are performed**.
+The package bundles its CLIs; no separate tool installation is required. Pi 0.86.1, Node.js and ripgrep are required. The enabled plugin verifies `rg` on the
+actual child bash PATH. Install ripgrep through your OS package manager if missing.
+The CLI editor and text reader reuse Pi's public factories; the editor also serializes
+independent CLI processes on the same host with a per-file `proper-lockfile` lock
+in a private per-user temporary directory. Locking does not require a writable
+parent directory beside the edited file. Native matching,
+normalization, batch validation, BOM/line endings and result/error text are retained.
 
 ## Run
 
@@ -12,7 +17,7 @@ From the repository root:
 
 ```bash
 pi -e ./pi-plugins/shell-file-tools/index.ts \
-  --shell-file-tools-config "$PWD/configs/file-tools/stub.json"
+  --shell-file-tools-config "$PWD/configs/file-tools/pi.json"
 ```
 
 Omit the config flag, use `{"enabled":false}`, or omit the extension for default Pi.
@@ -28,23 +33,49 @@ pi -e ./pi-plugins/telemetry-core/index.ts \
   -e ./pi-plugins/pi-telemetry/index.ts \
   -e ./pi-plugins/incremental-compaction/index.ts \
   -e ./pi-plugins/shell-file-tools/index.ts \
-  --shell-file-tools-config "$PWD/configs/file-tools/stub.json"
+  --shell-file-tools-config "$PWD/configs/file-tools/pi.json"
 ```
 
 Inside Pi's bash tool (and interactive `!` shell), the package's `bin/` is on PATH:
 
 ```bash
-pi-file-read --help
-pi-file-edit path/to/file
-pi-file-write path/to/file
-pi-file-edit --feedback-test fixture.txt
+pi-file-read '{"path":"src/example.ts","offset":1,"limit":100}'
+pi-file-edit - <<'JSON'
+{"path":"src/example.ts","edits":[{"oldText":"unique original text","newText":"replacement"}]}
+JSON
+rg 'pattern' src
+rg --files -g '*.ts'
+ls -la
+cat > new-file.txt <<'EOF'
+literal file content
+EOF
 ```
 
-Normal operations print `not_implemented` to stderr, leave stdout empty, and exit 1.
-`--feedback-test` emits explicitly synthetic started/progress/success events, a read
-preview or unified edit diff, prints a small synthetic JSON result to stdout and exits
-0. It neither reads nor changes the named file. Synthetic and stub outcomes are
-excluded from reliability rates. Arguments are provisional, not a future editing API.
+Both CLIs accept one JSON argument, or `-` for JSON on stdin. The edit CLI accepts
+Pi's compatibility forms (legacy oldText/newText, a single edits object, or a JSON
+string of edits). Match each oldText against the original file: use unique,
+non-overlapping blocks and batch changes to one file. Text results are exactly Pi's
+text blocks, without an added newline; failures use stderr and exit 1.
+
+Text reads use Pi's offset/limit, head truncation and continuation notices. Images
+are original binary stdout, preserving pipes and redirections. When bash captures
+one complete supported image, the wrapper validates container boundaries and lets
+Pi's native read factory decode, convert and resize it. The bash result contains a
+stdout label plus native text/image blocks; Pi handles model capability notes and
+provider translation. Stderr remains text. Mixed/multiple/incomplete/invalid images,
+audio/video and oversized captures retain native bash text decoding/truncation.
+`maxImageBytes` defaults to 16 MiB (maximum 64 MiB); output beyond this cap is still
+executed and returned as text, not attached. Raw stdout/stderr capture is bounded.
+An image piped to another program or redirected to a file is attached only if the
+final captured stdout itself is one image. The feedback socket carries no image
+bytes for model input. Normal native Pi tool-result/session handling owns attachments;
+telemetry recording/export still requires the existing explicit content flags.
+
+`--feedback-test` emits synthetic started/progress/success events and a read preview
+or unified edit diff without accessing files. `implementation:"stub"` retains the
+original non-operational integration mode: normal calls report `not_implemented`,
+leave stdout empty and exit 1. Synthetic/stub calls are excluded from reliability
+rates. There is no dedicated write CLI; write/search/list operations use shell.
 
 Standalone use works too:
 
@@ -64,7 +95,7 @@ the bundled commands on PATH; the CLIs run with standalone behavior.
 
 The plugin creates a private temporary directory (0700) and Unix socket (0600) for
 its session. It injects `PI_FILE_TOOLS_SOCKET`, `PI_FILE_TOOLS_COMMAND_ID` and
-`PI_FILE_TOOLS_FEEDBACK_TIMEOUT_MS` into each child shell only. It does not mutate
+`PI_FILE_TOOLS_FEEDBACK_TIMEOUT_MS` and `PI_FILE_TOOLS_IMPLEMENTATION` into each child shell only. It does not mutate
 Pi's parent PATH/environment. The protocol is UTF-8 NDJSON with JSON acknowledgements.
 `src/protocol.ts` defines its TypeBox schema and validation; `feedback.schema.json`
 is the matching distributable JSON Schema. Version 1 includes identity, operation,
@@ -76,7 +107,7 @@ Each CLI operation gets its own ID; many operations may belong to one shell call
 The server validates active command IDs, versions, structure, outcome consistency,
 transition ordering, size and operation/event limits. Duplicate IDs are acknowledged
 without re-recording. Acknowledgements indicate acceptance, not durable sink delivery
-or proof that an edit was correct. `configs/file-tools/stub.json` lists all limits.
+or proof that an edit was correct. `src/config.ts` defines defaults and all supported limits.
 Display retention evicts oldest command previews when its byte/command cap is reached;
 canonical metadata is independent of that transient display cache.
 
@@ -122,15 +153,16 @@ not required for the local contract suite.
 
 ## Experiments and metrics
 
-Set a condition's `fileTools` to `{"enabled":true,"implementation":"stub"}` to load
+Set a condition's `fileTools` to `{"enabled":true,"implementation":"pi_builtin"}` to load
 and enable the extension, or omit it for the baseline. `enabled:false` tests the
 loaded-but-disabled path. All options from the plugin config are supported here.
 `configs/experiments/file-tools-smoke.json` runs the real keyless Pi runner with default
-Pi and shell placeholders. It intentionally exercises native and placeholder errors;
-it is integration evidence, not an improvement benchmark.
+Pi and shell placeholders. `configs/experiments/file-tools-parity.json` compares
+real native/CLI edits with one success and one intentional failure in each condition.
+These deterministic fixtures are integration/parity evidence, not an improvement benchmark.
 
 ```bash
-bun runner/src/suite.ts configs/experiments/file-tools-smoke.json --local
+bun runner/src/suite.ts configs/experiments/file-tools-parity.json --local
 ```
 
 The plugin emits `tool_call.started/completed` through `experiment:telemetry:v1`,
