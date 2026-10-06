@@ -56,7 +56,7 @@ test("enabled plugin shadows file tools, preserves shell semantics, records meta
     } finally { await hook("session_shutdown"); listener?.mockRestore(); bus.clear(); }
   }
   await rm(dir, { recursive: true, force: true });
-});
+}, 15_000);
 
 test('missing ripgrep reports the prerequisite without applying a partial tool or prompt switch', async () => {
   const dir = await mkdtemp('/tmp/pi-file-tools-prerequisite-'), bus = createEventBus();

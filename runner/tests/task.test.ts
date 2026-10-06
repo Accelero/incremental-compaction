@@ -39,6 +39,7 @@ test('timeout retains opted-in unfinished stream and session content with secret
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const secret = process.env.PI_STREAM_TEST_SECRET;
+console.error('stderr diagnostic ' + secret);
 const sessions = process.argv[process.argv.indexOf('--session-dir') + 1];
 mkdirSync(sessions, { recursive: true });
 writeFileSync(join(sessions, 'fixture.jsonl'), JSON.stringify({ type: 'message', message: { role: 'assistant', content: [{ type: 'thinking', thinking: 'session reasoning ' + secret }], apiKey: secret } }) + '\\n');
@@ -60,6 +61,9 @@ setInterval(() => {}, 1000);
       expect(events[1].assistantMessageEvent.delta).toBe(recordContents ? 'unfinished response [REDACTED]' : '[REDACTED]');
       expect(events[0].authorization).toBe('[REDACTED]');
       expect(stream).not.toContain(secret);
+      const stderr = await readFile(join(output, 'pi.stderr.redacted.jsonl'), 'utf8');
+      expect(stderr).not.toContain(secret);
+      expect((JSON.parse(stderr.trim()) as { errorMessage: string }).errorMessage).toBe('[REDACTED]');
       const sessionFiles = await readdir(join(output, 'sessions'));
       const session = await readFile(join(output, 'sessions', sessionFiles[0]), 'utf8');
       expect(session.includes('session reasoning [REDACTED]')).toBe(recordContents);

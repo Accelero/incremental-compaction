@@ -758,3 +758,31 @@ Compression parser failures now expose fixed safe reason codes: invalid JSON,
 schema, block count, block identity, or block content. No raw parser error or
 model text is exported with the code. Older generic failures stay unknown unless
 correlated auxiliary failure metadata proves an output limit or provider failure.
+
+### Official DeepSWE execution through Pier (2026-10-06)
+
+For DeepSWE, the host experiment wrapper delegates task environments, network
+policy, timeouts, committed-patch collection, and separate official verification
+to pinned upstream Pier. A repository-owned installed-agent adapter loads the
+same Pi runner/extensions inside the official task environment. It never uploads
+the benchmark checkout, held-out tests, or reference solutions into that environment.
+The adapter bundles runtime code/dependencies independently of task workspaces;
+credentials are injected at runtime and refreshed into a separate private host
+store. Task, agent, verifier, and proxy images are preloaded and pinned by image
+ID before measured trials. A thin Docker backend adapter adds disjoint CPU sets
+and preserves official resource limits. Parallel trials have private credential
+copies and start only when access-token lifetime exceeds the task deadline.
+
+Canonical Pi JSONL and manifests remain the source of telemetry. A host-side live
+replay process projects those events into Langfuse; task containers never receive
+Langfuse credentials. Final replay, existing experiment reports/scores, and API
+verification use stable run/experiment IDs. Official verifier rewards are linked
+as derived evaluation evidence, never inferred from agent process success.
+
+The three tool modes remain default Pi, edit-only CLI, and bash-only CLI. The
+last retains only the extension's wrapped bash tool as the execution interface.
+CLI usage is supplied through both the system prompt and bash description.
+Recorded provider requests are audited for the model, reasoning setting, exact
+tool surface, descriptions, and CLI guidance. Native/incremental compaction are
+explicitly disabled for this tool ablation. This integration runs locally and
+adds no hosted CI workflows.

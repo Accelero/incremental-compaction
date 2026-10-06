@@ -66,7 +66,7 @@ export async function executeTask(input: TaskInput, workspace: string, output: s
   let stderrBytes = 0; const healthCodes = new Set<string>();
   let notifySettled: (() => void) | undefined;
   const child = spawn(process.env.PI_BIN ?? join(root, 'node_modules/.bin/pi'), args, { cwd: workspace, detached: true,
-    env: { ...process.env, HOME: temp, PI_CODING_AGENT_DIR: agent, PI_TELEMETRY_DISABLED: '0',
+    env: { ...process.env, HOME: process.env.PI_TASK_HOME ?? temp, PI_CODING_AGENT_DIR: agent, PI_TELEMETRY_DISABLED: '0',
       PI_EXPERIMENT_TEMPERATURE: typeof input.condition.temperature === 'number' ? String(input.condition.temperature) : '',
       PI_TELEMETRY_METADATA_FILE: join(temp, 'metadata.json'),
       PI_TELEMETRY_REDACT_VALUES_FILE: join(temp, 'redaction-values.json'),
@@ -94,6 +94,9 @@ export async function executeTask(input: TaskInput, workspace: string, output: s
     } catch { malformedLines++; }
   });
   child.stderr.on('data', (bytes: Buffer) => {
+    const retained = bytes.subarray(0, Math.max(0, 65536 - stderrBytes));
+    if (retained.length) io = io.then(() => appendFile(join(output, 'pi.stderr.redacted.jsonl'),
+      JSON.stringify(sanitize({ errorMessage: retained.toString() }, secrets, input.condition.recordContents)) + '\n', { mode: 0o600 }));
     stderrBytes += bytes.length;
     for (const match of bytes.toString().matchAll(/\[telemetry-core\] ([a-z_]+)/g)) healthCodes.add(match[1]);
   });

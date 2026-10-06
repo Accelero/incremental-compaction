@@ -18,7 +18,8 @@
     "experiments:openrouter": "bun runner/src/suite.ts configs/experiments/openrouter.json",
     "experiments:smoke": "bun runner/src/smoke-docker.ts",
     "experiments:report": "bun runner/src/report.ts",
-    "experiments:replay": "bun runner/src/replay.ts"
+    "experiments:replay": "bun runner/src/replay.ts",
+    "experiments:deepswe": "python -m runner.pier.experiment run"
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "0.86.1",
