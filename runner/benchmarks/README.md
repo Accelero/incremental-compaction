@@ -26,7 +26,7 @@ local as well. Omitting these overrides preserves normal telemetry defaults.
 
 ```bash
 python3 runner/benchmarks/falcon.py prepare
-docker build -f docker/pi/Dockerfile --build-arg SOURCE_REVISION="$(git rev-parse HEAD)" -t incremental-compaction/pi:0.86.1 .
+docker build -f docker/pi/Dockerfile --build-arg SOURCE_REVISION="$(git rev-parse HEAD)" -t incremental-compaction/pi:1.10.0 .
 docker build -f docker/benchmarks/falcon.Dockerfile -t incremental-compaction/falcon-tools:v1 .
 python3 runner/benchmarks/falcon.py baseline
 PI_IMAGE=incremental-compaction/falcon-tools:v1 bun runner/src/suite.ts configs/experiments/file-tools-falcon.json
@@ -52,7 +52,7 @@ condition enables shell-file-tools with the same Pi editing algorithm.
 
 ```bash
 python3 runner/benchmarks/freezegun.py prepare
-docker build -f docker/pi/Dockerfile --build-arg SOURCE_REVISION="$(git rev-parse HEAD)" -t incremental-compaction/pi:0.86.1 .
+docker build -f docker/pi/Dockerfile --build-arg SOURCE_REVISION="$(git rev-parse HEAD)" -t incremental-compaction/pi:1.10.0 .
 docker build -f docker/benchmarks/freezegun.Dockerfile -t incremental-compaction/freezegun-tools:v1 .
 python3 runner/benchmarks/freezegun.py baseline
 PI_IMAGE=incremental-compaction/freezegun-tools:v1 bun runner/src/suite.ts configs/experiments/file-tools-freezegun.json
@@ -97,7 +97,7 @@ copying remains safe. All tasks share Python 3.9.23 and pinned dependencies.
 ```bash
 python3 runner/benchmarks/falcon.py prepare
 python3 runner/benchmarks/edit_heavy.py prepare
-docker build -f docker/pi/Dockerfile --build-arg SOURCE_REVISION="$(git rev-parse HEAD)" -t incremental-compaction/pi:0.86.1 .
+docker build -f docker/pi/Dockerfile --build-arg SOURCE_REVISION="$(git rev-parse HEAD)" -t incremental-compaction/pi:1.10.0 .
 docker build -f docker/benchmarks/edit-heavy.Dockerfile -t incremental-compaction/edit-heavy:v1 .
 python3 runner/benchmarks/edit_heavy.py controls
 python3 runner/benchmarks/falcon.py baseline --image incremental-compaction/edit-heavy:v1

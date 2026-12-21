@@ -23,7 +23,7 @@ class InstrumentedPi(BaseInstalledAgent):
         return "instrumented-pi"
 
     def version(self):
-        return "0.86.1"
+        return "1.10.0"
 
     def install_spec(self):
         return None  # Runtime and prerequisites are preloaded before trials.

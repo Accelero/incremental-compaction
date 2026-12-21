@@ -3,7 +3,7 @@
 An optional vanilla Pi extension that replaces the active read/edit/write/grep/find/ls
 surface (including powershell) with bash commands and bundled read/edit CLIs. Bash uses Pi's output truncation,
 timeout, cancellation and standard rendering. Other custom tools remain available.
-The package bundles its CLIs; no separate tool installation is required. Pi 0.86.1, Node.js and ripgrep are required. The enabled plugin verifies `rg` on the
+The package bundles its CLIs; no separate tool installation is required. Pi 1.10.0, Node.js and ripgrep are required. The enabled plugin verifies `rg` on the
 actual child bash PATH. Install ripgrep through your OS package manager if missing.
 The CLI editor and text reader reuse Pi's public factories; the editor also serializes
 independent CLI processes on the same host with a per-file `proper-lockfile` lock

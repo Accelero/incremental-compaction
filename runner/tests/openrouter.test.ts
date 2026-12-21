@@ -67,10 +67,12 @@ test('Codex Sol subscription requests preserve low reasoning and native sampling
   const definition = JSON.parse(await readFile('configs/experiments/codex-sol-models.json', 'utf8')) as Model<'openai-codex-responses'>;
   const claims = Buffer.from(JSON.stringify({ 'https://api.openai.com/auth': { chatgpt_account_id: 'fixture-account' } })).toString('base64url');
   let payload: unknown;
-  await streamCodex({ ...definition, provider: 'openai-codex' }, normalizeContext({ messages: [{ role: 'user', content: 'Reply OK.', timestamp: 0 }] }), {
+  await streamCodex({ ...definition, id: 'gpt-6.2-sol', provider: 'openai-codex' }, normalizeContext({ systemPrompt: 'Reusable instructions.', messages: [{ role: 'user', content: 'Reply OK.', timestamp: 0 }] }), {
     apiKey: `fixture.${claims}.fixture`, reasoning: 'low',
     onPayload: value => { payload = value; throw new Error('Stop before network request'); },
   }).result();
-  expect(payload).toMatchObject({ model: 'gpt-6.1-sol', reasoning: { effort: 'low' } });
+  expect(payload).toMatchObject({ model: 'gpt-6.2-sol', reasoning: { effort: 'low' } });
   expect(payload).not.toHaveProperty('temperature');
+  expect(payload).not.toHaveProperty('instructions');
+  expect(payload).toHaveProperty('input.0.role', 'developer');
 });

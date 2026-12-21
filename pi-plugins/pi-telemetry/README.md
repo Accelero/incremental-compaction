@@ -1,6 +1,6 @@
 # Pi telemetry adapter
 
-A standalone, metadata-only-by-default vanilla Pi extension targeting **Pi 0.86.1**.
+A standalone, metadata-only-by-default vanilla Pi extension targeting **Pi 1.10.0**.
 It emits producer events through `pi.events` on `experiment:telemetry:v1`.
 It does not open files, write session entries, change messages, intercept tools,
 or implement a telemetry sink. Load `telemetry-core` first to record events.
@@ -86,7 +86,7 @@ Core applies redaction before persistence. Non-JSON source objects cannot be
 recorded losslessly and produce `invalid_source_usage` without throwing into Pi.
 
 `usage_normalized` is a separate projection from the shared `pi-usage/v2` mapping,
-qualified against the public usage fields in Pi 0.86.1. `pi_version` records the
+qualified against the public usage fields in Pi 1.10.0. `pi_version` records the
 runtime source version. Unknown versions preserve evidence and leave normalization
 unavailable. Missing normalized fields stay `null`; known zero remains zero.
 Reasoning is part of output, and cache-write-1h is part of cache-write; neither is

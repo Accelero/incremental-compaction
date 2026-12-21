@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createEditToolDefinition, createReadToolDefinition, type ExtensionContext, type EditToolInput } from '@earendil-works/pi-coding-agent';
+import { createEditToolDefinition, createReadToolDefinition, type ExtensionToolContext, type EditToolInput } from '@earendil-works/pi-coding-agent';
 import { cli } from './fixtures.ts';
 import { FeedbackChannel } from '../src/channel.ts';
 import { defaults } from '../src/config.ts';
@@ -29,7 +29,7 @@ test('CLI editor matches pinned Pi successes, failures, normalization and compat
       await writeFile(file, fixture.text);
       const native = createEditToolDefinition(dir);
       let expected = '', failure = false;
-      try { expected = (await native.execute('native', input, undefined, undefined, { cwd: dir } as ExtensionContext)).content.filter(b => b.type === 'text').map(b => b.text).join('\n'); }
+      try { expected = (await native.execute('native', input, undefined, undefined, { cwd: dir } as ExtensionToolContext)).content.filter(b => b.type === 'text').map(b => b.text).join('\n'); }
       catch (error) { failure = true; expected = error instanceof Error ? error.message : String(error); }
       const expectedFile = await readFile(file);
       await writeFile(file, fixture.text);
@@ -48,7 +48,7 @@ test('CLI editor matches pinned Pi successes, failures, normalization and compat
       expect(await readFile(join(dir, 'file.txt'), 'utf8')).toBe('new');
     }
     const missing: EditToolInput = { path: join(dir, 'missing'), edits: [{ oldText: 'x', newText: 'y' }] };
-    const nativeError = await createEditToolDefinition(dir).execute('native', missing, undefined, undefined, { cwd: dir } as ExtensionContext).catch((e: unknown) => e);
+    const nativeError = await createEditToolDefinition(dir).execute('native', missing, undefined, undefined, { cwd: dir } as ExtensionToolContext).catch((e: unknown) => e);
     expect((await cli('edit', [JSON.stringify(missing)], env, dir)).stderr).toBe(`${String(nativeError).replace(/^Error: /, '')}\n`);
   } finally { await rm(dir, { recursive: true, force: true }); }
 }, 30000);
@@ -64,7 +64,7 @@ test('CLI text reader matches Pi offsets, limits, large lines, truncation and er
       await writeFile(join(dir, 'file.txt'), text);
       const input = { path: 'file.txt', ...options };
       let expected = '', failure = false;
-      try { expected = (await createReadToolDefinition(dir).execute('native', input, undefined, undefined, { cwd: dir } as ExtensionContext)).content.filter(b => b.type === 'text').map(b => b.text).join('\n'); }
+      try { expected = (await createReadToolDefinition(dir).execute('native', input, undefined, undefined, { cwd: dir } as ExtensionToolContext)).content.filter(b => b.type === 'text').map(b => b.text).join('\n'); }
       catch (error) { failure = true; expected = error instanceof Error ? error.message : String(error); }
       expect(await cli('read', [JSON.stringify(input)], env, dir)).toEqual({ code: failure ? 1 : 0, stdout: failure ? '' : expected, stderr: failure ? `${expected}\n` : '' });
     }
@@ -76,7 +76,7 @@ test('CLI edit does not require write permission on the parent directory', async
   await mkdir(parent); await writeFile(join(parent, 'file'), 'original'); await chmod(parent, 0o500);
   try {
     const input = { path: 'readonly/file', edits: [{ oldText: 'original', newText: 'replacement' }] };
-    const native = await createEditToolDefinition(dir).execute('native', input, undefined, undefined, { cwd: dir } as ExtensionContext);
+    const native = await createEditToolDefinition(dir).execute('native', input, undefined, undefined, { cwd: dir } as ExtensionToolContext);
     await writeFile(join(parent, 'file'), 'original');
     const result = await cli('edit', [JSON.stringify(input)], env, dir);
     expect(result.code).toBe(0); expect(result.stderr).toBe('');

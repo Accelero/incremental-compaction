@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="324" viewBox="0 0 1120 324" role="img" aria-labelledby="title description">
+  <title id="title">DeepSWE results across five tasks</title>
+  <desc id="description">Bash-only used 14.9% fewer tokens and cost an estimated 7.7% less than default Pi. Cached input dominates token counts and accounts for about half the cost. All modes passed two tasks.</desc>
+  <style>
+    text { font: 19px Arial, sans-serif; fill: #21314b }
+    .bold { font-weight: bold }
+    .small { font-size: 17px; fill: #465774 }
+    .delta { font-size: 17px; font-weight: bold }
+  </style>
+  <rect width="1120" height="324" rx="16" fill="#f3f6fb"/>
+  <text class="bold" x="24" y="38" text-anchor="start">DeepSWE</text>
+  <text class="bold" x="190" y="38" text-anchor="start">Total tokens</text>
+  <text class="bold" x="602" y="38" text-anchor="start">Estimated API cost (USD)</text>
+  <text class="bold" x="967" y="38" text-anchor="middle">Requests</text>
+  <text class="bold" x="1060" y="38" text-anchor="middle">Passed</text>
+  <path d="M24 57H1096M24 266H1096" stroke="#c6d1e2" fill="none"/>
+  <text x="24" y="103" text-anchor="start">Default Pi</text>
+  <rect x="190.00" y="81" width="257.81" height="30" fill="#3556a3"/>
+  <rect x="447.81" y="81" width="6.57" height="30" fill="#148270"/>
+  <rect x="454.38" y="81" width="2.24" height="30" fill="#995699"/>
+  <text x="567" y="103" text-anchor="end">36.40M</text>
+  <rect x="602.00" y="81" width="109.73" height="30" fill="#3556a3"/>
+  <rect x="711.73" y="81" width="27.94" height="30" fill="#148270"/>
+  <rect x="739.67" y="81" width="47.75" height="30" fill="#995699"/>
+  <text x="898" y="103" text-anchor="end">$0.595</text>
+  <text x="967" y="103" text-anchor="middle">447</text>
+  <text x="1060" y="103" text-anchor="middle">2/5</text>
+  <text x="24" y="169" text-anchor="start">Edit-only CLI</text>
+  <rect x="190.00" y="147" width="277.90" height="30" fill="#3556a3"/>
+  <rect x="467.90" y="147" width="7.60" height="30" fill="#148270"/>
+  <rect x="475.51" y="147" width="2.54" height="30" fill="#995699"/>
+  <text class="bold" x="567" y="161" text-anchor="end">39.32M</text>
+  <text class="delta" x="567" y="182" text-anchor="end">+8.0%</text>
+  <rect x="602.00" y="147" width="118.28" height="30" fill="#3556a3"/>
+  <rect x="720.28" y="147" width="32.35" height="30" fill="#148270"/>
+  <rect x="752.63" y="147" width="53.97" height="30" fill="#995699"/>
+  <text class="bold" x="898" y="161" text-anchor="end">$0.656</text>
+  <text class="delta" x="898" y="182" text-anchor="end">+10.3%</text>
+  <text x="967" y="169" text-anchor="middle">423</text>
+  <text x="1060" y="169" text-anchor="middle">2/5</text>
+  <text x="24" y="235" text-anchor="start">Bash-only CLI</text>
+  <rect x="190.00" y="213" width="217.26" height="30" fill="#3556a3"/>
+  <rect x="407.26" y="213" width="7.50" height="30" fill="#148270"/>
+  <rect x="414.77" y="213" width="2.20" height="30" fill="#995699"/>
+  <text class="bold" x="567" y="227" text-anchor="end">30.99M</text>
+  <text class="delta" x="567" y="248" text-anchor="end">−14.9%</text>
+  <rect x="602.00" y="213" width="92.47" height="30" fill="#3556a3"/>
+  <rect x="694.47" y="213" width="31.93" height="30" fill="#148270"/>
+  <rect x="726.40" y="213" width="46.83" height="30" fill="#995699"/>
+  <text class="bold" x="898" y="227" text-anchor="end">$0.549</text>
+  <text class="delta" x="898" y="248" text-anchor="end">−7.7%</text>
+  <text x="967" y="235" text-anchor="middle">333</text>
+  <text x="1060" y="235" text-anchor="middle">2/5</text>
+  <rect x="295.00" y="288" width="16.00" height="16" fill="#3556a3"/>
+  <text x="320" y="303" text-anchor="start">Cache reads</text>
+  <rect x="500.00" y="288" width="16.00" height="16" fill="#148270"/>
+  <text x="525" y="303" text-anchor="start">Uncached input</text>
+  <rect x="726.00" y="288" width="16.00" height="16" fill="#995699"/>
+  <text x="751" y="303" text-anchor="start">Output</text>
+</svg>

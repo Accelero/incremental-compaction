@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createBashToolDefinition, createEventBus, SessionManager, type ExtensionAPI, type ExtensionContext, type ToolResultEvent } from '@earendil-works/pi-coding-agent';
+import { createBashToolDefinition, createEventBus, SessionManager, type ExtensionAPI, type ExtensionToolContext, type ToolResultEvent } from '@earendil-works/pi-coding-agent';
 import { builtinModels } from '@earendil-works/pi-ai/providers/all';
 import { PhotonImage } from '@silvia-odwyer/photon-node';
 import { singleImageMime, imageResult } from '../src/image.ts';
@@ -11,7 +11,7 @@ import extension from '../index.ts';
 // A real PNG with valid checksums, compressed pixel data and an exact IEND boundary.
 export const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
 const ctx = (cwd: string, vision = true) => ({ cwd, hasUI: false, sessionManager: SessionManager.inMemory(cwd),
-  model: { ...builtinModels().getModel('anthropic', 'claude-sonnet-4-5'), input: vision ? ['text', 'image'] : ['text'] } }) as unknown as ExtensionContext;
+  model: { ...builtinModels().getModel('anthropic', 'claude-sonnet-4-5'), input: vision ? ['text', 'image'] : ['text'] } }) as unknown as ExtensionToolContext;
 
 test('only one complete image is attached, using native Pi decoding and capability notes', async () => {
   const context = ctx('/tmp');
@@ -77,11 +77,11 @@ test('enabled bash translates final image stdout while preserving errors and nat
     for (const maxImageBytes of [1024, 8]) {
       const path = join(dir, 'config.json'); await writeFile(path, JSON.stringify({ enabled: true, maxImageBytes }));
       await writeFile(join(dir, 'image.png'), png);
-      const context = ctx(dir), hooks = new Map<string, (event: unknown, context: ExtensionContext) => unknown>();
+      const context = ctx(dir), hooks = new Map<string, (event: unknown, context: ExtensionToolContext) => unknown>();
       let tool = createBashToolDefinition(dir);
       const bus = createEventBus();
       extension({ registerFlag() {}, getFlag: () => path, events: bus, exec: () => Promise.resolve({ code: 0, stdout: '/usr/bin/rg', stderr: '' }),
-        on: (name: string, handler: (event: unknown, context: ExtensionContext) => unknown) => hooks.set(name, handler),
+        on: (name: string, handler: (event: unknown, context: ExtensionToolContext) => unknown) => hooks.set(name, handler),
         registerTool: (definition: typeof tool) => { tool = definition; }, getActiveTools: () => ['bash', 'read'], setActiveTools() {}, appendEntry() {},
       } as unknown as ExtensionAPI);
       const hook = (name: string, event: unknown = {}) => hooks.get(name)?.(event, context);

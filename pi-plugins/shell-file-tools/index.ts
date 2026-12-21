@@ -20,7 +20,7 @@ Read: pi-file-read '{"path":"src/example.ts","offset":1,"limit":100}'. offset/li
 Edit: pi-file-edit - <<'JSON'
 {"path":"src/example.ts","edits":[{"oldText":"unique original text","newText":"replacement"}]}
 JSON
-Edits use Pi 0.86.1 behavior. Batch separate changes to one file in edits[]. Every oldText matches a unique non-overlapping region of the ORIGINAL file; merge overlapping/nearby changes. Keep oldText small but unique. Success text is stdout; errors are stderr with nonzero exit status.
+Edits use Pi 1.10.0 behavior. Batch separate changes to one file in edits[]. Every oldText matches a unique non-overlapping region of the ORIGINAL file; merge overlapping/nearby changes. Keep oldText small but unique. Success text is stdout; errors are stderr with nonzero exit status.
 Use rg for content search and rg --files for file discovery; filter with -g 'pattern'. Add --hidden to include hidden files, --no-ignore to include ignored files, and -uuu only when intentionally including hidden, ignored and binary content. Use ordinary ls for directory listings. Write files with shell redirection and quoted heredocs such as cat > file <<'EOF' to preserve literal content.
 Image reads emit binary stdout, usable in pipes/redirections. A single complete supported image reaching bash stdout is presented through Pi's native image handling. Mixed output remains text. Audio/video have no attachment support. CLI metadata/diffs are displayed separately through optional feedback.
 --feedback-test is a synthetic integration fixture; it never accesses files.`;
@@ -28,7 +28,7 @@ const editGuidance = `Edit existing files through bash using bundled pi-file-edi
 pi-file-edit - <<'JSON'
 {"path":"src/example.ts","edits":[{"oldText":"unique original text","newText":"replacement"}]}
 JSON
-Edits use Pi 0.86.1 behavior. Batch separate changes to one file in edits[]. Every oldText matches a unique non-overlapping region of the ORIGINAL file; merge overlapping/nearby changes. Keep oldText small but unique. Success text is stdout; errors are stderr with nonzero exit status. Use pi-file-edit --help for details. Metadata/diffs reach Pi through optional feedback.`;
+Edits use Pi 1.10.0 behavior. Batch separate changes to one file in edits[]. Every oldText matches a unique non-overlapping region of the ORIGINAL file; merge overlapping/nearby changes. Keep oldText small but unique. Success text is stdout; errors are stderr with nonzero exit status. Use pi-file-edit --help for details. Metadata/diffs reach Pi through optional feedback.`;
 const guidanceFor = (config: Config) => {
   const selected = config.mode === "edit_only" ? editGuidance : guidance;
   return config.implementation === "stub"
@@ -107,8 +107,10 @@ export default function shellFileTools(pi: ExtensionAPI) {
     if (!config?.enabled) return;
     if (config.mode === "bash_only") {
       try {
-        await createBashToolDefinition(ctx.cwd, { spawnHook: spawn => ({ ...spawn, env: environment(spawn.env, "prerequisite") }) })
-          .execute("shell-file-tools-prerequisite", { command: "command -v rg" }, undefined, undefined, ctx);
+        const result = await createLocalBashOperations().exec("command -v rg", ctx.cwd, {
+          env: environment(process.env, "prerequisite"), onData: () => {},
+        });
+        if (result.exitCode !== 0) throw new Error("ripgrep unavailable");
       } catch { throw new Error("shell-file-tools requires ripgrep (rg) on the agent bash PATH. Install ripgrep before enabling this plugin."); }
     }
     secrets = Object.entries(process.env).flatMap(([key, value]) => /KEY|TOKEN|SECRET|PASSWORD|HEADERS/i.test(key) && value ? [value] : []);
@@ -174,7 +176,12 @@ export default function shellFileTools(pi: ExtensionAPI) {
           }, toolCtx);
           const image = await attachImage(result);
           if (image) return image;
-          if (capture.exitCode() !== 0) throw new Error(`${result.content.filter(b => b.type === "text").map(b => b.text).join("\n")}\n\nCommand exited with code ${capture.exitCode()}`);
+          const exitCode = capture.exitCode();
+          if (exitCode !== 0) {
+            return decorate({ ...result, isError: true,
+              content: [...result.content, { type: "text", text: `Command exited with code ${exitCode}` }],
+              structuredContent: { ...(typeof result.structuredContent === "object" ? result.structuredContent : {}), exit_code: exitCode } });
+          }
           return decorate(result);
         } finally { finish(commandId); }
       },

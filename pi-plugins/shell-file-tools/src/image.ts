@@ -1,4 +1,4 @@
-import { createReadToolDefinition, type ExtensionContext } from '@earendil-works/pi-coding-agent';
+import { createReadToolDefinition, type ExtensionToolContext } from '@earendil-works/pi-coding-agent';
 
 export function couldBeImage(bytes: Buffer): boolean {
   return [Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.from([255, 216, 255]),
@@ -70,9 +70,12 @@ export function singleImageMime(bytes: Buffer): string | undefined {
   }
   if (bytes.length >= 26 && ascii(0, 2) === 'BM' && bytes.readUInt32LE(2) === bytes.length) return 'image/bmp';
 }
-export async function imageResult(bytes: Buffer, ctx: ExtensionContext, signal?: AbortSignal) {
+export async function imageResult(bytes: Buffer, ctx: ExtensionToolContext, signal?: AbortSignal) {
   const mime = singleImageMime(bytes);
   if (!mime || signal?.aborted) return;
+  if (ctx.model && !ctx.model.input.includes('image')) {
+    return { content: [{ type: 'text' as const, text: 'Current model does not support images.' }], details: {} };
+  }
   const reader = createReadToolDefinition(ctx.cwd, { operations: {
     access: () => Promise.resolve(), readFile: () => Promise.resolve(bytes), detectImageMimeType: () => Promise.resolve(mime),
   } });

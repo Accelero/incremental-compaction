@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="398" viewBox="0 0 1120 398" role="img" aria-labelledby="title description">
+  <title id="title">Compaction trials including the cost of the compactor</title>
+  <desc id="description">The original trial used 15.4% fewer tokens and cost an estimated 14.7% less with compaction. In the follow-up, tokens rose 7.0% and estimated cost rose 1.0%. The two trials use different pricing.</desc>
+  <style>
+    text { font: 19px Arial, sans-serif; fill: #21314b }
+    .bold { font-weight: bold }
+    .small { font-size: 17px; fill: #465774 }
+    .delta { font-size: 17px; font-weight: bold }
+  </style>
+  <rect width="1120" height="398" rx="16" fill="#f3f6fb"/>
+  <text class="bold" x="24" y="38" text-anchor="start">Trial</text>
+  <text class="bold" x="254" y="38" text-anchor="start">Total tokens</text>
+  <text class="bold" x="602" y="38" text-anchor="start">Estimated API cost (USD)</text>
+  <text class="bold" x="967" y="38" text-anchor="middle">Requests</text>
+  <text class="bold" x="1060" y="38" text-anchor="middle">Passed</text>
+  <path d="M24 57H1096M24 340H1096" stroke="#c6d1e2" fill="none"/>
+  <path d="M24 197H1096" stroke="#c6d1e2" fill="none"/>
+  <text class="bold" x="24" y="119" text-anchor="start">Original</text>
+  <text class="small" x="24" y="144" text-anchor="start">9 pairs</text>
+  <text class="bold" x="24" y="266" text-anchor="start">Follow-up</text>
+  <text class="small" x="24" y="291" text-anchor="start">10 pairs</text>
+  <text x="236" y="102" text-anchor="end">Raw</text>
+  <rect x="254.00" y="80" width="191.30" height="30" fill="#3556a3"/>
+  <rect x="445.30" y="80" width="15.18" height="30" fill="#148270"/>
+  <rect x="460.48" y="80" width="3.89" height="30" fill="#995699"/>
+  <text x="567" y="102" text-anchor="end">4.59M</text>
+  <rect x="602.00" y="80" width="37.63" height="30" fill="#3556a3"/>
+  <rect x="639.63" y="80" width="29.87" height="30" fill="#148270"/>
+  <rect x="669.50" y="80" width="38.31" height="30" fill="#995699"/>
+  <text x="898" y="102" text-anchor="end">$1.996</text>
+  <text x="967" y="102" text-anchor="middle">245</text>
+  <text x="1060" y="102" text-anchor="middle">5/10</text>
+  <text x="236" y="160" text-anchor="end">Compacted</text>
+  <rect x="254.00" y="138" width="150.99" height="30" fill="#3556a3"/>
+  <rect x="404.99" y="138" width="12.02" height="30" fill="#148270"/>
+  <rect x="417.01" y="138" width="9.96" height="30" fill="#cf8322"/>
+  <rect x="426.97" y="138" width="5.06" height="30" fill="#995699"/>
+  <text class="bold" x="567" y="152" text-anchor="end">3.89M</text>
+  <text class="delta" x="567" y="173" text-anchor="end">−15.4%</text>
+  <rect x="602.00" y="138" width="27.33" height="30" fill="#3556a3"/>
+  <rect x="629.33" y="138" width="23.58" height="30" fill="#148270"/>
+  <rect x="652.92" y="138" width="1.44" height="30" fill="#cf8322"/>
+  <rect x="654.36" y="138" width="37.88" height="30" fill="#995699"/>
+  <text class="bold" x="898" y="152" text-anchor="end">$1.703</text>
+  <text class="delta" x="898" y="173" text-anchor="end">−14.7%</text>
+  <text x="967" y="160" text-anchor="middle">242</text>
+  <text x="1060" y="160" text-anchor="middle">5/10</text>
+  <text x="236" y="249" text-anchor="end">Raw</text>
+  <rect x="254.00" y="227" width="188.53" height="30" fill="#3556a3"/>
+  <rect x="442.53" y="227" width="18.69" height="30" fill="#148270"/>
+  <rect x="461.22" y="227" width="3.75" height="30" fill="#995699"/>
+  <text x="567" y="249" text-anchor="end">4.61M</text>
+  <rect x="602.00" y="227" width="65.45" height="30" fill="#3556a3"/>
+  <rect x="667.45" y="227" width="64.88" height="30" fill="#148270"/>
+  <rect x="732.33" y="227" width="65.16" height="30" fill="#995699"/>
+  <text x="898" y="249" text-anchor="end">$3.688</text>
+  <text x="967" y="249" text-anchor="middle">245</text>
+  <text x="1060" y="249" text-anchor="middle">4/10</text>
+  <text x="236" y="307" text-anchor="end">Compacted</text>
+  <rect x="254.00" y="285" width="189.58" height="30" fill="#3556a3"/>
+  <rect x="443.58" y="285" width="19.82" height="30" fill="#148270"/>
+  <rect x="463.40" y="285" width="11.26" height="30" fill="#cf8322"/>
+  <rect x="474.66" y="285" width="5.14" height="30" fill="#995699"/>
+  <text class="bold" x="567" y="299" text-anchor="end">4.93M</text>
+  <text class="delta" x="567" y="320" text-anchor="end">+7.0%</text>
+  <rect x="602.00" y="285" width="59.74" height="30" fill="#3556a3"/>
+  <rect x="661.74" y="285" width="68.67" height="30" fill="#148270"/>
+  <rect x="730.40" y="285" width="1.63" height="30" fill="#cf8322"/>
+  <rect x="732.03" y="285" width="67.33" height="30" fill="#995699"/>
+  <text class="bold" x="898" y="299" text-anchor="end">$3.724</text>
+  <text class="delta" x="898" y="320" text-anchor="end">+1.0%</text>
+  <text x="967" y="307" text-anchor="middle">267</text>
+  <text x="1060" y="307" text-anchor="middle">5/10</text>
+  <rect x="177.00" y="362" width="16.00" height="16" fill="#3556a3"/>
+  <text x="202" y="377" text-anchor="start">Cache reads</text>
+  <rect x="374.00" y="362" width="16.00" height="16" fill="#148270"/>
+  <text x="399" y="377" text-anchor="start">Uncached input</text>
+  <rect x="599.00" y="362" width="16.00" height="16" fill="#cf8322"/>
+  <text x="624" y="377" text-anchor="start">Cache writes</text>
+  <rect x="806.00" y="362" width="16.00" height="16" fill="#995699"/>
+  <text x="831" y="377" text-anchor="start">Output</text>
+</svg>

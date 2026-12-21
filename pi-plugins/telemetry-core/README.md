@@ -1,6 +1,6 @@
 # Telemetry core
 
-Vanilla Pi extension providing a shared telemetry protocol and session-grouped JSONL recording. Tested against Pi **0.86.1**, with Bun **1.4.2**. Runtime uses Node-compatible APIs; Bun manages development and tests.
+Vanilla Pi extension providing a shared telemetry protocol and session-grouped JSONL recording. Tested against Pi **1.10.0**, with Bun **1.4.2**. Runtime uses Node-compatible APIs; Bun manages development and tests.
 
 For plugin authors, [INTERFACE.md](./INTERFACE.md) defines the producer API, wire schema, lifecycle requirements, examples, and delivery guarantees.
 

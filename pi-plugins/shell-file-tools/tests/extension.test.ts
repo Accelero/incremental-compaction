@@ -1,7 +1,7 @@
 import { expect, test, spyOn } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createEventBus, SessionManager, type createBashToolDefinition, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { createEventBus, SessionManager, type createBashToolDefinition, type ExtensionAPI, type ExtensionToolContext } from "@earendil-works/pi-coding-agent";
 import type { TelemetryEvent } from "../../telemetry-core/src/protocol.ts";
 import extension from "../index.ts";
 import { FeedbackChannel } from "../src/channel.ts";
@@ -11,14 +11,14 @@ test("enabled plugin shadows file tools, preserves shell semantics, records meta
   const path = join(dir, "config.json"); await writeFile(path, JSON.stringify({ enabled: true }));
   const envBefore = process.env.PI_FILE_TOOLS_SOCKET;
   for (const [enabled, telemetry, unavailable, mode] of [[undefined, true, false, "bash_only"], [false, true, false, "bash_only"], [true, true, false, "bash_only"], [true, false, false, "bash_only"], [true, true, true, "bash_only"], [true, true, false, "edit_only"], [true, true, true, "edit_only"]] as const) {
-    const hooks = new Map<string, (event: unknown, ctx: ExtensionContext) => unknown>();
+    const hooks = new Map<string, (event: unknown, ctx: ExtensionToolContext) => unknown>();
     const bus = createEventBus(), events: TelemetryEvent[] = [], entries: unknown[] = [];
     bus.on("experiment:telemetry:v1", (event: unknown) => events.push(event as TelemetryEvent));
     let active = ["read", "edit", "write", "bash", "grep", "find", "ls", "powershell", "custom"], bash: ReturnType<typeof createBashToolDefinition> | undefined;
     if (enabled !== undefined) await writeFile(path, JSON.stringify({ enabled, telemetry, implementation: "stub", mode }));
-    const ctx = { cwd: dir, hasUI: false, sessionManager: SessionManager.inMemory(dir) } as unknown as ExtensionContext;
+    const ctx = { cwd: dir, hasUI: false, sessionManager: SessionManager.inMemory(dir) } as unknown as ExtensionToolContext;
     extension({ registerFlag() {}, exec: () => Promise.resolve({ code: 0, stdout: "/usr/bin/rg", stderr: "" }), getFlag: () => enabled === undefined ? undefined : path, events: bus,
-      on: (name: string, handler: (event: unknown, ctx: ExtensionContext) => unknown) => hooks.set(name, handler),
+      on: (name: string, handler: (event: unknown, ctx: ExtensionToolContext) => unknown) => hooks.set(name, handler),
       registerTool: (tool: ReturnType<typeof createBashToolDefinition>) => { bash = tool; }, getActiveTools: () => active,
       setActiveTools: (names: string[]) => { active = names; }, appendEntry: (_type: string, data: unknown) => entries.push(data),
     } as unknown as ExtensionAPI);
@@ -48,8 +48,8 @@ test("enabled plugin shadows file tools, preserves shell semantics, records meta
       expect(events.filter(e => e.event_type === "tool_call.completed")).toHaveLength(telemetry ? 1 : 0);
       if (telemetry) expect(events.find(e => e.event_type === "tool_call.completed")?.correlation).toMatchObject({ parent_tool_call_id: "parent" });
       if (telemetry) expect(events.find(e => e.event_type === "tool_call.completed")?.payload).toMatchObject({ tool_name: "edit", invocation_surface: "cli", synthetic: true });
-      const failure = await tool.execute("stub-parent", { command: "pi-file-edit fixture.txt" }, undefined, undefined, ctx).catch((error: unknown) => error);
-      expect(failure).toBeInstanceOf(Error);
+      const failure = await tool.execute("stub-parent", { command: "pi-file-edit fixture.txt" }, undefined, undefined, ctx);
+      expect(failure).toMatchObject({ isError: true, structuredContent: { exit_code: 1 } });
       expect(events.filter(e => e.event_type === "tool_call.completed")).toHaveLength(telemetry ? 2 : 0);
       if (telemetry) expect(events.filter(e => e.event_type === "tool_call.completed")[1].payload).toMatchObject({ is_error: true, error_code: "not_implemented" });
       expect(process.env.PI_FILE_TOOLS_SOCKET).toBe(envBefore);
@@ -62,11 +62,11 @@ test('missing ripgrep reports the prerequisite without applying a partial tool o
   const dir = await mkdtemp('/tmp/pi-file-tools-prerequisite-'), bus = createEventBus();
   const previous = process.env.PATH;
   const path = join(dir, 'config.json'); await writeFile(path, JSON.stringify({ enabled: true }));
-  const hooks = new Map<string, (event: unknown, ctx: ExtensionContext) => unknown>();
+  const hooks = new Map<string, (event: unknown, ctx: ExtensionToolContext) => unknown>();
   let registered = false, selected = ['read', 'edit', 'bash'];
-  const ctx = { cwd: dir, hasUI: false, sessionManager: SessionManager.inMemory(dir) } as unknown as ExtensionContext;
+  const ctx = { cwd: dir, hasUI: false, sessionManager: SessionManager.inMemory(dir) } as unknown as ExtensionToolContext;
   extension({ registerFlag() {}, getFlag: () => path, events: bus,
-    on: (name: string, handler: (event: unknown, ctx: ExtensionContext) => unknown) => hooks.set(name, handler),
+    on: (name: string, handler: (event: unknown, ctx: ExtensionToolContext) => unknown) => hooks.set(name, handler),
     registerTool: () => { registered = true; }, getActiveTools: () => selected, setActiveTools: (tools: string[]) => { selected = tools; }, appendEntry() {},
   } as unknown as ExtensionAPI);
   try {

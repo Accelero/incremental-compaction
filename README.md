@@ -1,359 +1,79 @@
-# Incremental Compaction
+# Incremental compaction and Bash-only tools
 
-This repository develops plugins for vanilla Pi and a Docker experiment runner to compare raw history with incremental compaction. Experiments record configurations, messages, provider usage, timing, compression gains, and provenance in local JSONL and Langfuse.
+A coding agent can spend much of a session reading the same text. A test failure might take three lines to explain, but the full log can stay in the conversation for dozens of model requests.
 
-## First-time setup
+This repository contains two experiments I ran with Pi, a coding agent harness. **Incremental compaction** shortens new messages while keeping earlier history stable for prompt caching. **Bash-only tools** let the model write small scripts to decide what to run and which results to bring back into the conversation.
 
-Install Git, **Bun 1.4.2**, and Docker Engine with the Docker Compose plugin. Run the commands below from this repository's root. Allow enough disk space for benchmark images and model downloads; the full Langfuse stack is intended for a host with roughly 4 CPUs and 16 GiB RAM.
+Compaction saved tokens in one trial and used more in the next. On ten editing tasks, **Bash-only cut model requests by 53% and total tokens by 40%**, yet estimated API cost rose 5.5%. Moving just the editor to the CLI lowered cost by **13.6%**. All three setups solved the same six tasks.
+
+[Results and methods](docs/results.md) · [Run the experiments](docs/setup.md) · [Architecture](ARC.md)
+
+## Incremental compaction
+
+A single user request can start a loop. The model reasons, calls a tool and uses the result to decide what to do next. Pi keeps the ongoing turn in full at the **tail** of the history.
+
+![One continuous agent loop. Turns 1 and 2 map to capsules A and B. The tool result and reasoning in turn 3 pass through unchanged while the turn is in progress.](docs/figures/capsules.svg)
+
+The plugin can compress each completed turn into a **capsule** or wait until several turns reach a token threshold. It appends B without rewriting A, so the provider can reuse the cached beginning of the prompt. Pi keeps the original session intact.
+
+I chose **Kimi K3** for coding because its API exposed the model's chain of thought (CoT) as text. That let **GPT-6 Luna** compress the reasoning alongside tool output. Kimi ran with high reasoning and Luna with reasoning off. The [follow-up trial](docs/results.md#incremental-compaction) also filtered terminal output and JSON before compression.
+
+![Including the compactor, tokens fell 15.4% and estimated API cost fell 14.7% in the original trial. Both passed 5 of 10 tasks. In the follow-up, tokens rose 7.0%, cost rose 1.0% and passes rose from 4 to 5.](docs/figures/compaction.svg)
+
+<details>
+<summary>Exact token counts and estimated API costs for both models combined</summary>
+
+| Trial | History | Uncached input | Cache reads | Cache writes | Output | Est. USD |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Original | Raw | 331,545 | 4,176,757 | 0 | 85,034 | $1.996 |
+| Original | Compacted | 262,441 | 3,296,740 | 217,382 | 110,549 | $1.703 |
+| Follow-up | Raw | 408,031 | 4,116,375 | 0 | 81,962 | $3.688 |
+| Follow-up | Compacted | 432,648 | 4,139,383 | 245,940 | 112,143 | $3.724 |
+
+Output includes reasoning. [Model rates and accounting](docs/results.md#token-accounting-and-api-costs) explain how the estimates were calculated.
+
+</details>
+
+*Tokens and costs include both models. Requests count only the coding model. Each trial has its own pricing and baseline. One missing usage record left nine complete pairs in the first trial, but all ten count toward the pass rate.*
+
+**One IPython task accounted for all the savings.** Compaction saved 926,000 tokens on a task both agents failed. The other eight measured pairs used 220,000 extra tokens combined. In the follow-up, average context shrank by 15%, yet 22 extra model requests and the compactor's own work pushed total usage up.
+
+## Bash as the only tool
+
+While using Codex CLI, I noticed models reaching for `sed` even when a built-in file reader was available. I suspected that training on terminal tasks might make the command line a natural interface for coding models.
+
+Bash gives the model a scripting language. It can use search matches to choose which lines to read, run tests only if an edit succeeds, or reduce a long log to the failures. My hypothesis was that exposing file tools as commands would help the model use that flexibility to solve more tasks or spend fewer tokens.
+
+**GPT-6.2 Sol** ran ten editing tasks with low reasoning on Pi 1.10.0, with compaction off. Default Pi offers Bash alongside its built-in tools. The edit-only setup replaces the native editor with `pi-file-edit`. The Bash-only setup exposes a single tool, with `pi-file-read` and `pi-file-edit` available as commands.
+
+![Across ten tasks, default Pi, edit-only CLI and Bash-only made 230, 170 and 109 model requests. They used 2.50M, 1.63M and 1.50M tokens and cost an estimated $0.813, $0.702 and $0.857. Each passed six tasks.](docs/figures/file-tools.svg)
+
+<details>
+<summary>Exact token counts and estimated API costs</summary>
+
+| Tool setup | Passed | Model requests | Uncached input | Cached input | Output | Total tokens | Est. API cost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Default Pi | 6/10 | 230 | 141,434 | 2,323,883 | 29,739 | 2,495,056 | $0.813 |
+| Edit-only CLI | 6/10 | 170 | 136,522 | 1,469,764 | 28,245 | 1,634,531 | **$0.702** |
+| Bash-only | 6/10 | **109** | 184,719 | 1,276,745 | 35,998 | **1,497,462** | $0.857 |
+
+Output includes reasoning. Costs use [API rates per token category](docs/results.md#token-accounting-and-api-costs) to estimate the equivalent cost of subscription runs.
+
+</details>
+
+**Bash-only more than halved model requests, from 230 to 109.** It made fewer requests on every task. Sending the same history back less often saved over a million cached input tokens. But Bash-only used 31% more uncached input and 21% more output, both much more expensive per token.
+
+**Broader reads help explain the extra input.** On Django #16263, Bash-only bundled searches with excerpts from the source and tests before the model could use the matches to narrow its reading. Across all ten tasks, Bash-only returned **42% more text** in **62% fewer tool results**.
+
+Moving just the editor to the CLI cut requests by 26% and lowered estimated cost on nine of ten tasks. [See the cost breakdown and Django traces](docs/results.md#bash-and-file-tools).
+
+## Try it locally
+
+Run two fixture tasks in both modes with Bun 1.4.2. No API key or Docker required.
 
 ```sh
 bun install --frozen-lockfile
-bun run experiments:smoke
-```
-
-The smoke command initializes local credentials if needed, builds the Pi image, starts the persistent stack, runs two fixture tasks with both raw and incremental conditions, and verifies the resulting traces through the Langfuse API. It uses a deterministic fake provider: **no provider account or paid model calls are required**. Langfuse remains running afterward.
-
-Open **http://localhost:3000** and sign in with `LANGFUSE_ADMIN_EMAIL` and `LANGFUSE_ADMIN_PASSWORD` from your local `docker/.env`. Select the `pi-compaction` project. Login is enabled; the runner's API authentication does not sign you into the browser.
-
-For a fixture-only check without Docker or a live Langfuse server:
-
-```sh
 bun run experiments:smoke:local
 ```
 
-## Shell file tools experiments
-
-The optional [shell-file-tools plugin](pi-plugins/shell-file-tools/README.md) bundles
-Pi-compatible read/edit CLIs, JSON feedback over Unix sockets, Pi tool-feed
-rendering, and per-implementation tool metrics. Single-image bash stdout becomes
-a native Pi image attachment; pipes and redirections preserve binary bytes.
-`--feedback-test` exercises synthetic notices/diffs; a selectable stub mode remains.
-Select `fileTools` per condition, or omit it for default Pi.
-
-```sh
-bun runner/src/suite.ts configs/experiments/file-tools-parity.json --local
-bun runner/src/smoke-file-tools.ts --build
-```
-
-The second command runs isolated keyless containers with networking disabled. See
-the plugin README for standalone use, configuration and SSH socket forwarding.
-
-## Credentials and configuration
-
-Initialization generates the infrastructure passwords, Langfuse administrator account, project API keys, and encryption secrets. You do not need to obtain these from another service. To initialize explicitly without starting anything:
-
-```sh
-bun run experiments:init
-```
-
-Run initialization once. It refuses to overwrite an existing `docker/.env`; it is not a credential-rotation command. Keep the generated configuration with the persistent stack data. Changing bootstrap values after the database has been initialized is not an account-password reset.
-
-| File | Purpose | What a new user must configure |
-| --- | --- | --- |
-| `docker/.env` | Stack passwords, Langfuse browser login, project API keys, ports and URL | Defaults work locally. Read the admin credentials here. If port 3000 is occupied, change both `LANGFUSE_PORT` and `LANGFUSE_URL` before starting. `MINIO_PORT` defaults to 9090. |
-| `docker/.secrets/pi.env` | Generated Langfuse OTEL authentication headers | Nothing for the bundled stack. These use the project public/secret keys, not the administrator password. |
-| `docker/.secrets/provider.env` | API keys passed into task containers | Add your provider key for real model runs, as described below. |
-| `docker/.secrets/pi/` | Pi authentication and custom model definitions | Populate through OpenRouter setup or Pi credential import. |
-| `configs/experiments/*.json` | Tasks, model IDs, reasoning, temperature, tools, logging and compaction | Select an example or create your own suite. Never put credentials here. |
-
-`docker/.env` and `docker/.secrets/` are Git-ignored and excluded from Docker build context. Generated credential files have restrictive permissions. Do not commit credentials or private task data. Default experiment outputs and caches under `artifacts/` are also ignored.
-
-### OpenRouter API-key setup
-
-After first-time stack setup:
-
-```sh
-bun run experiments:openrouter:setup
-```
-
-Edit `docker/.secrets/provider.env` locally and add your own key:
-
-```dotenv
-OPENROUTER_API_KEY=<your-openrouter-api-key>
-```
-
-Then run the small live suite:
-
-```sh
-bun run experiments:openrouter
-```
-
-This uses **Kimi K3** (`openrouter/moonshotai/kimi-k3`) as the main model and **GPT-6 Luna** (`openai-codex/gpt-6-luna`) for compaction. Kimi uses your OpenRouter API key and account credit. Luna uses Pi's saved Codex OAuth login; import an authenticated host Pi login with `bun run experiments:auth`. Both credentials are required for incremental conditions.
-
-The setup command adds custom Luna definitions to `docker/.secrets/pi/models.json`, preserving existing keys and definitions. The Codex route uses [codex-models.json](configs/experiments/codex-models.json); its 272,000-token context budget matches the local Codex catalog, and reasoning `off` sends effort `none`. The optional OpenRouter definition remains in [openrouter-models.json](configs/experiments/openrouter-models.json). Pricing fields are informational API metadata, not authoritative Codex subscription costs. No image rebuild is needed after changing credentials or model definitions.
-
-The default [OpenRouter suite](configs/experiments/openrouter.json) is a small integration test with Kimi reasoning `low`, not a full benchmark. For two greeting requests per condition, with compaction before every request and no extra auxiliary context:
-
-```sh
-bun run experiments:run configs/experiments/openrouter-hello.json
-```
-
-### Existing Pi login or another provider
-
-For an already authenticated host Pi installation, import its credentials and model definitions:
-
-```sh
-bun run experiments:auth
-# Or select a different Pi agent directory:
-bun run experiments:auth /absolute/path/to/pi/agent
-```
-
-The default source is `~/.pi/agent`. The import requires `auth.json` and copies it plus any `models.json` and `models-store.json`; it does not copy sessions or prompts. Authenticate with your host Pi first if you use this route. Alternatively, place the provider's supported API-key environment variable in `docker/.secrets/provider.env` and choose matching provider/model IDs in the suite. Custom models also need a Pi model definition in `docker/.secrets/pi/models.json`.
-
-Each task gets a fresh Pi home populated from the private credential mount. Refreshed OAuth credentials are copied back to that store after the task. Use one suite at a time when sharing OAuth credentials; concurrent refresh coordination is not implemented.
-
-## Define and run experiments
-
-A suite runs **every task × every condition × every repetition**, sequentially. Each combination gets a fresh container and workspace; multiple prompts within one task share one Pi session. Each invocation creates a new batch.
-
-Copy an existing suite into `configs/experiments/` and edit it. This complete example runs one task with incremental compaction; save it as `configs/experiments/my-suite.json`:
-
-```json
-{
-  "version": 1,
-  "id": "my-suite",
-  "repetitions": 1,
-  "tasks": [
-    {
-      "id": "write-greeting",
-      "repo": "../../runner/fixtures/repo",
-      "prompts": ["Create greeting.txt containing exactly Hello world followed by a newline. Read it back to verify it."]
-    }
-  ],
-  "conditions": [
-    {
-      "id": "incremental",
-      "provider": "openrouter",
-      "model": "moonshotai/kimi-k3",
-      "reasoning": "high",
-      "temperature": 0,
-      "tools": ["read", "bash", "edit", "write", "grep", "find", "ls"],
-      "timeoutSeconds": 600,
-      "nativeCompaction": false,
-      "recordContents": true,
-      "exportContents": true,
-      "compaction": {
-        "enabled": true,
-        "thresholdTokens": 0,
-        "historyContextTokens": 0,
-        "telemetry": true,
-        "failurePolicy": "retain",
-        "pipeline": [
-          { "type": "terminal", "enabled": true },
-          { "type": "json", "enabled": true },
-          {
-            "type": "llm",
-            "provider": "openai-codex",
-            "model": "gpt-6-luna",
-            "reasoning": "off",
-            "temperature": null,
-            "systemPrompt": "Compress faithfully and neutrally. Preserve exact code, data, errors, conclusions, and task requirements. Do not add advice or invent information.",
-            "maxOutputTokens": 4096,
-            "timeoutMs": 90000
-          }
-        ]
-      }
-    }
-  ]
-}
-```
-
-```sh
-bun run experiments:run configs/experiments/my-suite.json
-```
-
-To compare with raw history, duplicate the condition, set its `id` to `raw`, and set `compaction.enabled` to `false`. Keep other settings identical. For compaction-only experiments, include only the incremental condition. IDs must be unique within tasks or conditions and contain letters, digits, dots, underscores, or hyphens, starting with a letter or digit.
-
-| Setting | Behavior |
-| --- | --- |
-| Task `repo` | Source snapshot path, resolved relative to the suite JSON. Copied independently for every run. |
-| Task `prompts` | Ordered user prompts in one Pi session. Software benchmark tasks normally use one issue prompt. |
-| `provider`, `model`, `reasoning` | Explicit main-model selection. Supported reasoning depends on the provider/model. |
-| `temperature` | Main-model sampling temperature; defaults to 0. Auxiliary temperature is configured separately and also defaults to 0 in suites. Explicit `null` omits the parameter; use it for Codex Luna. |
-| `tools`, `timeoutSeconds` | Enabled Pi tools and task timeout. An empty tools list disables tools. |
-| `nativeCompaction` | Pi's native compaction; defaults to disabled for these experiments. |
-| `thresholdTokens` | Estimated uncompressed-tail token threshold. `0` compacts before every API request, including tool continuations and the first prompt. |
-| `historyContextTokens` | Auxiliary context budget for whole older compressed groups. `0` sends only the new tail; extra context is not itself recompressed. |
-| `failurePolicy` | `retain` keeps a failed range unchanged and finalizes it without retrying that range; `error` fails the operation. |
-| Pipeline `enabled` | Enables/disables individual stages. Terminal and JSON filters run before the auxiliary model. |
-| LLM stage | Auxiliary provider/model, reasoning, temperature, prompt, output-token limit and timeout in milliseconds. |
-
-The terminal stage removes ANSI color/style escape sequences. It is not a general ASCII-art or log-line remover. The JSON stage removes whitespace outside strings in valid whole JSON tool payloads, preserving literal values. Both operate on tool-result payload text, not tool IDs, arguments, or the plugin's prompt framing. Stage events report estimated token and character gains and duration.
-
-The auxiliary `systemPrompt` is combined with the mandatory structured-output and fidelity rules in [prompt.ts](pi-plugins/incremental-compaction/src/prompt.ts). Tool IDs and other structural fields are restored programmatically. Finalized history stays immutable.
-
-### Preparing software benchmarks
-
-The runner does not automatically download a benchmark, prepare repositories, or grade solutions. For SWE-bench-style tasks:
-
-1. Obtain the task's issue prompt, required base revision, and official evaluation tests.
-2. Prepare a source snapshot at that revision and set the task's `repo` to its path. Put the issue prompt in `prompts`.
-3. Prepare a compatible Pi task image containing the benchmark's language/runtime dependencies. Select it with `PI_IMAGE` below. A benchmark image alone is not necessarily a compatible Pi runner image; see [the Docker setup](docker/README.md).
-4. Run the suite, then evaluate each resulting `workspace/` with the benchmark's tests in its required environment. Record pass/fail separately from runner completion.
-
-Workspace copying excludes `.git`, `node_modules`, `.env`, `.env.*`, and `.secrets`, and rejects symlinks and special files. Supply a self-contained snapshot and install required dependencies in the task image or prepare them explicitly. The runner uses one selected image per batch; tasks requiring different images need separate invocations or additional orchestration.
-
-The committed `swebench-live-*-pair.json` configurations document previous experiments, but their prepared snapshots and grading scripts under ignored `artifacts/` are local run inputs, not a ready-to-run benchmark installation in a fresh clone. A manifest status of `completed` means Pi finished normally, **not that the task passed its tests**.
-
-## Results, messages, and Langfuse
-
-The runner prints the new batch directory:
-
-```text
-artifacts/experiments/batch-<uuid>/
-  manifest.json
-  <condition>/<replicate>/<task>/
-    workspace/                         task copy, including agent changes
-    output/
-      manifest.json                    task status and provenance
-      runner.<recording>.jsonl          controller events
-      telemetry/<session>/<run>/*.jsonl plugin events and source usage
-      pi.events.redacted.jsonl          native Pi event stream
-      sessions/*.json                   native session entries
-```
-
-The batch manifest groups runs and their statuses. Task manifests record configuration, code/image identity, hashes, and export health. Workspace files are local artifacts; they are not automatically uploaded to Langfuse.
-
-`recordContents: true` retains message/tool content in local logs, including native Pi streaming deltas and copied session entries. Streaming evidence is retained even when a request times out before its final response. `exportContents: true` additionally sends canonical content records to Langfuse and requires recording to be enabled; native stream/session artifacts remain local. Set both to `true` to inspect the actual requests and responses, as the live examples do. Omitted switches default to off. Secret redaction still applies, and the native log filename retains `redacted` even when content recording is enabled. Content-enabled logs can contain source files and task data; use public or otherwise appropriate experiment inputs.
-
-In Langfuse, open **Experiments** to compare conditions and inspect task traces. Each Pi invocation is a Langfuse session, with a task root trace and child main-model, auxiliary-model, and tool observations. Batch, condition, and repetition are metadata; the batch is not the session ID.
-
-JSONL preserves provider-reported usage, including available cache and reasoning fields. Missing fields are unknown, not zero. Exported Pi cost values are model-catalog estimates; compare them with current provider rates or billing before treating them as actual spend. Compaction-stage token gains are estimates, distinct from provider-billed tokens.
-
-```sh
-bun run experiments:verify artifacts/experiments/batch-<uuid>
-
-# Re-export recorded telemetry after a Langfuse outage:
-bun run experiments:replay artifacts/experiments/batch-<uuid>
-bun run experiments:verify artifacts/experiments/batch-<uuid>
-```
-
-Ingestion is asynchronous. Verification waits up to two minutes per task by default; set `LANGFUSE_VERIFY_TIMEOUT_MS` to increase that window.
-
-## Stack operation and cache reuse
-
-PostgreSQL holds application metadata, ClickHouse stores observations, Redis handles queues/cache, and MinIO provides object storage. Langfuse web and worker use these services. Docker named volumes preserve their data between runs.
-
-```sh
-# Start an initialized stack:
-docker compose --env-file docker/.env -f docker/compose.yml up -d --wait
-
-# Rebuild after changing plugin or runner code:
-docker compose --env-file docker/.env -f docker/compose.yml build --build-arg SOURCE_REVISION="$(git rev-parse HEAD)" pi-agent
-
-# Inspect services and recent logs:
-docker compose --env-file docker/.env -f docker/compose.yml ps
-docker compose --env-file docker/.env -f docker/compose.yml logs --tail=100 langfuse-web langfuse-worker
-
-# Stop services, retaining stored experiment history:
-docker compose --env-file docker/.env -f docker/compose.yml down
-```
-
-Suite JSON changes do not require an image rebuild. The runner pins the selected image ID for the duration of a batch. Avoid `down -v` unless you intend to delete the stack's named-volume data. Published ports bind to localhost; on a remote host, use port forwarding to access the UI locally.
-
-Optional host-side overrides:
-
-| Environment variable | Default and purpose |
-| --- | --- |
-| `PI_IMAGE` | `incremental-compaction/pi:0.86.1`; select an already built compatible task image. |
-| `PI_EXPERIMENT_OUTPUT` | `artifacts/experiments`; change the output base directory. |
-| `PI_MODEL_CACHE_DIR` | `artifacts/cache/huggingface`; select the shared Hugging Face download cache, or `off` to disable it. |
-
-For example:
-
-```sh
-PI_IMAGE=my-benchmark-pi:latest PI_EXPERIMENT_OUTPUT=/absolute/path/results bun run experiments:run configs/experiments/my-suite.json
-```
-
-Docker suite runs mount the shared Hugging Face cache at `/model-cache` and set the Hub, Transformers, and Xet cache variables. Downloads can be reused across fresh task containers while workspaces remain separate. Authentication files are not shared through this cache. New models/revisions still download, and metadata checks can still access the network; this does not enable offline mode or cache every package manager. Use consistent cache preparation when comparing timings. Direct Compose task invocations do not automatically receive the runner's cache mount.
-
-## Development and reference
-
-```sh
-bun run check
-```
-
-This runs ESLint, TypeScript checking, and tests. Individual commands are `bun run lint`, `bun run lint:fix`, `bun run typecheck`, and `bun run test`. Run checks before committing and the relevant container smoke when changing runtime behavior.
-
-Read [AGENTS.md](AGENTS.md), [ARC.md](ARC.md), and [PLAN.md](PLAN.md) before implementation changes. `sources/` is read-only. The independently installable plugins live under `pi-plugins/`; only telemetry-core writes telemetry sinks. See [the telemetry interface](pi-plugins/telemetry-core/INTERFACE.md) and [Docker details](docker/README.md) for implementation contracts and container internals.
-
-## Automatic experiment reports and dashboards
-
-Every suite now writes `report.html`, `report.json`, `report.csv`,
-`report-tokens.svg`, and `report-cost.svg` into its batch directory, including
-handled failures and cancellations. Open the HTML directly in your browser.
-The output base also contains `report-dashboard.html`, linking reports across
-batches in execution order. Reports include main/auxiliary token accounting,
-cache usage, cost estimates, context trajectories, turns, tool calls, compression
-failure counts/reasons and per-stage gains. JSON retains nullable totals, known
-subtotals and coverage; missing measurements are not zero.
-
-Docker suites automatically publish derived scores to the existing Langfuse task
-roots and create **Incremental Compaction · experiment reports v1** under
-**Dashboards**. Main/auxiliary usage and catalog cost charts use original OTEL
-generations; reporting does not create duplicate generations. Each condition and
-repetition is still a separate experiment, linked by batch metadata, and each Pi
-invocation remains its own session. Use **Experiments** to compare configurations.
-
-Langfuse score time charts use publication time, so historical backfills appear
-when published. The local history dashboard uses original execution times.
-Compression attempts and failures are separate dashboard totals: divide their
-sums for overall failure rate, rather than averaging per-task percentages.
-
-Rebuild reports without any model calls:
-
-```sh
-bun run experiments:report artifacts/experiments/batch-<uuid>
-
-# Backfill all batches within a campaign, publish scores, and provision the dashboard:
-bun run experiments:report artifacts/experiments/my-campaign --recursive --publish --dashboard
-```
-
-`--publish` is explicit for manual reporting; local fixture suites do not publish.
-Set `PI_REPORT_PUBLISH=0` to disable automatic publication for Docker suites.
-Publication uses the generated Langfuse credentials from `docker/.env`.
-`report-publication.json` records export status; rerun with `--publish` after an
-outage. Stable score IDs make retries idempotent. Reporting/export failure does
-not change the task result. Dashboard provisioning uses Langfuse's version-dependent
-`/api/public/unstable` API; local reports still work without it.
-
-Costs default to **Pi catalog estimates, not actual charges**. For reproducible
-repricing, supply `--pricing /path/pricing.json`, or set `PI_REPORT_PRICING` for
-automatic reports. The file has this shape (rates below are illustrative):
-
-```json
-{
-  "id": "my-provider-rates-YYYY-MM-DD",
-  "source": "URL or description of the rate snapshot",
-  "currency": "USD",
-  "models": {
-    "provider/model-id": {
-      "input": 1.0,
-      "output": 2.0,
-      "cache_read": 0.1,
-      "cache_write": 1.0
-    }
-  }
-}
-```
-
-Rates are USD per million tokens; include every main/auxiliary model used. Missing
-rates produce unknown derived costs, not a fallback price. Derived and catalog
-costs remain separate. This simple rate table does not model tiered/provider-route
-pricing or claim invoice accuracy.
-
-A grader can write `output/evaluation.json` for each task:
-
-```json
-{
-  "resolved": true,
-  "evaluator": "my-test-grader/v1",
-  "scope": "Exact test suite and revision evaluated"
-}
-```
-
-Regenerate reports after grading. The existing SWE module grader's
-`output/evaluation/result.json` is also supported, preserving its restricted scope;
-its local success is not presented as an official full-benchmark score. Without
-evaluation evidence, success stays unknown. Grouped cost per solved task includes
-costs of failures and requires complete evaluation and derived cost coverage.
+[Compaction plugin](pi-plugins/incremental-compaction/README.md) · [Shell tools](pi-plugins/shell-file-tools/README.md) · [Edit-heavy suite](runner/benchmarks/README.md)

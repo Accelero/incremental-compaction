@@ -1,6 +1,6 @@
 /** Pure domain mapping. No core, Pi runtime, filesystem, pricing or exporter dependency. */
 export const PI_USAGE_MAPPING_VERSION = "pi-usage/v2";
-export const SUPPORTED_PI_VERSION = "0.86.1";
+export const SUPPORTED_PI_VERSION = "1.10.0";
 type Json = null | boolean | number | string | Json[] | JsonObject;
 interface JsonObject { [key: string]: Json }
 
@@ -37,7 +37,7 @@ export function mapPiUsage(value: unknown, options: MappingOptions) {
       source = copy;
     } catch { issues.push("invalid_source_usage"); }
   }
-  const supported = options.piVersion === SUPPORTED_PI_VERSION;
+  const supported = options.piVersion === SUPPORTED_PI_VERSION || options.piVersion === "0.86.1";
   const base = {
     source_usage: source,
     usage_source: "pi_normalized",

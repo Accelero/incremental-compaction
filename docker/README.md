@@ -182,7 +182,7 @@ host paths. Supply a self-contained source snapshot. Git history/submodules and
 preinstalled task dependencies are not copied; add required tooling/dependencies to
 a benchmark image or prepare the task snapshot when selecting a benchmark.
 
-The image contains Node 26.9.0, Bun 1.4.2, Pi 0.86.1, Git, Python, ripgrep and the
+The image contains Node 26.9.0, Bun 1.4.2, Pi 1.10.0, Git, Python, ripgrep and the
 three plugins. Images are pinned by registry digest in [images.lock.json](images.lock.json).
 APT tool packages are installed at build time; the built image ID is recorded as
 execution evidence. Tasks have 2 CPUs, 2 GiB RAM, a 256-process limit, a writable

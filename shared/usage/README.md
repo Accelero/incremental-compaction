@@ -1,7 +1,7 @@
 # Shared Pi usage mapping
 
 `@incremental-compaction/usage/pi` exports `mapPiUsage`,
-`PI_USAGE_MAPPING_VERSION` (`pi-usage/v2`) and `SUPPORTED_PI_VERSION` (`0.86.1`).
+`PI_USAGE_MAPPING_VERSION` (`pi-usage/v2`) and `SUPPORTED_PI_VERSION` (`1.10.0`). Historical records from Pi `0.86.1` remain supported.
 This is a pure domain utility with no dependency on core, Pi runtime, sinks,
 pricing or exporters. The main and auxiliary adapters can use the same mapping
 without changing their existing source-field names.

@@ -139,7 +139,7 @@ services:
 
   pi-agent:
     profiles: [tasks]
-    image: ${PI_IMAGE:-incremental-compaction/pi:0.86.1}
+    image: ${PI_IMAGE:-incremental-compaction/pi:1.10.0}
     build:
       context: ..
       dockerfile: docker/pi/Dockerfile

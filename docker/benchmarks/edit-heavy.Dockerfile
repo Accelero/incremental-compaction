@@ -1,4 +1,4 @@
-ARG PI_BASE_IMAGE=incremental-compaction/pi:0.86.1
+ARG PI_BASE_IMAGE=incremental-compaction/pi:1.10.0
 FROM ${PI_BASE_IMAGE}
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends python3-venv \

@@ -1,6 +1,6 @@
 # Incremental compaction
 
-Standalone vanilla Pi 0.86.1 extension. No telemetry-core runtime dependency.
+Standalone vanilla Pi 1.10.0 extension. No telemetry-core runtime dependency.
 
 ```sh
 cd pi-plugins/incremental-compaction

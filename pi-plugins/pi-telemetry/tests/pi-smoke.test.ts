@@ -82,7 +82,7 @@ test("real Pi and core JSONL: exact usage, lifecycle capture, unchanged disabled
   const calls = enabled.canonical.filter(event => event.event_type === "model_call.completed");
   expect(calls).toHaveLength(1); expect(calls[0].payload?.pi_usage).toEqual(report);
   expect(calls[0].payload?.cost_estimate).toMatchObject({ source: "pi_model_pricing", currency: "USD", estimated: true, details: { total: 0 } });
-  expect(calls[0].payload).toMatchObject({ usage_status: "complete", usage_mapping_version: "pi-usage/v2", pi_version: "0.86.1",
+  expect(calls[0].payload).toMatchObject({ usage_status: "complete", usage_mapping_version: "pi-usage/v2", pi_version: "1.10.0",
     usage_normalized: { input_tokens: 11, output_tokens: 7, reasoning_tokens: 2, cache_read_tokens: 13, cache_write_tokens: 3,
       total_tokens: 34, prompt_tokens_total: 27, cache_miss_tokens: 14 } });
   expect(enabled.events.filter(event => event.event_type === "model_call.first_token")).toHaveLength(1);

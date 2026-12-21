@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="560" viewBox="0 0 1080 560" role="img" aria-labelledby="title description">
+  <title id="title">Change in tokens and estimated API cost by task</title>
+  <desc id="description">Compacted minus raw, including both models. Negative values are savings. The largest original saving was on IPython 14943. In the follow-up, pyinfra 1413 used more tokens but cost less.</desc>
+  <style>
+    text { font: 19px Arial, sans-serif; fill: #21314b }
+    .bold { font-weight: bold }
+    .small { font-size: 17px; fill: #465774 }
+    .delta { font-size: 17px; font-weight: bold }
+  </style>
+  <rect width="1080" height="560" rx="16" fill="#f3f6fb"/>
+  <text class="bold" x="22" y="40" text-anchor="start">Task</text>
+  <text class="bold" x="399" y="34" text-anchor="middle">Original</text>
+  <text class="small" x="353" y="66" text-anchor="middle">Tokens (thousands)</text>
+  <text class="small" x="588" y="66" text-anchor="end">Est. USD</text>
+  <text class="bold" x="834" y="34" text-anchor="middle">Follow-up</text>
+  <text class="small" x="788" y="66" text-anchor="middle">Tokens (thousands)</text>
+  <text class="small" x="1023" y="66" text-anchor="end">Est. USD</text>
+  <path d="M22 81H1058M398 88V543M833 88V543M619 15V540" stroke="#c6d1e2" fill="none"/>
+  <text x="22" y="115" text-anchor="start">IPython #14943</text>
+  <rect x="251.72" y="99" width="146.28" height="20" fill="#16816f"/>
+  <text x="243.72" y="115" text-anchor="end">−926</text>
+  <text x="588" y="115" text-anchor="end">−0.296</text>
+  <rect x="829.06" y="99" width="3.94" height="20" fill="#16816f"/>
+  <text x="821.06" y="115" text-anchor="end">−25</text>
+  <text x="1023" y="115" text-anchor="end">+0.020</text>
+  <text x="22" y="161" text-anchor="start">IPython #14966</text>
+  <rect x="377.30" y="145" width="20.70" height="20" fill="#16816f"/>
+  <text x="369.3" y="161" text-anchor="end">−131</text>
+  <text x="588" y="161" text-anchor="end">−0.034</text>
+  <rect x="747.36" y="145" width="85.64" height="20" fill="#16816f"/>
+  <text x="739.36" y="161" text-anchor="end">−542</text>
+  <text x="1023" y="161" text-anchor="end">−0.175</text>
+  <text x="22" y="207" text-anchor="start">Haystack #9699</text>
+  <rect x="388.48" y="191" width="9.52" height="20" fill="#16816f"/>
+  <text x="380.48" y="207" text-anchor="end">−60</text>
+  <text x="588" y="207" text-anchor="end">−0.037</text>
+  <rect x="833.00" y="191" width="10.81" height="20" fill="#ae5027"/>
+  <text x="851.81" y="207" text-anchor="start">+68</text>
+  <text x="1023" y="207" text-anchor="end">+0.143</text>
+  <text x="22" y="253" text-anchor="start">Haystack #9748</text>
+  <rect x="389.87" y="237" width="8.13" height="20" fill="#16816f"/>
+  <text x="381.87" y="253" text-anchor="end">−51</text>
+  <text x="588" y="253" text-anchor="end">−0.036</text>
+  <rect x="833.00" y="237" width="14.78" height="20" fill="#ae5027"/>
+  <text x="855.78" y="253" text-anchor="start">+94</text>
+  <text x="1023" y="253" text-anchor="end">+0.050</text>
+  <text x="22" y="299" text-anchor="start">pyinfra #1413</text>
+  <rect x="391.56" y="283" width="6.44" height="20" fill="#16816f"/>
+  <text x="383.56" y="299" text-anchor="end">−41</text>
+  <text x="588" y="299" text-anchor="end">−0.021</text>
+  <rect x="833.00" y="283" width="47.82" height="20" fill="#ae5027"/>
+  <text x="888.82" y="299" text-anchor="start">+303</text>
+  <text x="1023" y="299" text-anchor="end">−0.172</text>
+  <text x="22" y="345" text-anchor="start">pyinfra #1409</text>
+  <rect x="398.00" y="329" width="6.16" height="20" fill="#ae5027"/>
+  <text x="412.16" y="345" text-anchor="start">+39</text>
+  <text x="588" y="345" text-anchor="end">+0.016</text>
+  <rect x="833.00" y="329" width="13.58" height="20" fill="#ae5027"/>
+  <text x="854.58" y="345" text-anchor="start">+86</text>
+  <text x="1023" y="345" text-anchor="end">+0.086</text>
+  <text x="22" y="391" text-anchor="start">Freezegun #582</text>
+  <rect x="398.00" y="375" width="14.26" height="20" fill="#ae5027"/>
+  <text x="420.26" y="391" text-anchor="start">+90</text>
+  <text x="588" y="391" text-anchor="end">+0.028</text>
+  <rect x="833.00" y="375" width="12.15" height="20" fill="#ae5027"/>
+  <text x="853.15" y="391" text-anchor="start">+77</text>
+  <text x="1023" y="391" text-anchor="end">+0.029</text>
+  <text x="22" y="437" text-anchor="start">FastMCP #1632</text>
+  <rect x="398.00" y="421" width="20.87" height="20" fill="#ae5027"/>
+  <text x="426.87" y="437" text-anchor="start">+132</text>
+  <text x="588" y="437" text-anchor="end">+0.019</text>
+  <rect x="833.00" y="421" width="3.61" height="20" fill="#ae5027"/>
+  <text x="844.61" y="437" text-anchor="start">+23</text>
+  <text x="1023" y="437" text-anchor="end">−0.090</text>
+  <text x="22" y="483" text-anchor="start">pyinfra #1414</text>
+  <rect x="398.00" y="467" width="38.20" height="20" fill="#ae5027"/>
+  <text x="444.2" y="483" text-anchor="start">+242</text>
+  <text x="588" y="483" text-anchor="end">+0.068</text>
+  <rect x="833.00" y="467" width="15.12" height="20" fill="#ae5027"/>
+  <text x="856.12" y="483" text-anchor="start">+96</text>
+  <text x="1023" y="483" text-anchor="end">+0.083</text>
+  <text x="22" y="529" text-anchor="start">Haystack #9688</text>
+  <text class="small" x="387" y="529" text-anchor="end">Incomplete</text>
+  <rect x="833.00" y="513" width="22.85" height="20" fill="#ae5027"/>
+  <text x="863.85" y="529" text-anchor="start">+145</text>
+  <text x="1023" y="529" text-anchor="end">+0.062</text>
+</svg>

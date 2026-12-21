@@ -8,19 +8,24 @@ const surfaces: Record<string, string[]> = {
   'bash-only-cli': ['bash'],
 };
 export function auditRequest(value: unknown, mode: string, model: string, effort: string) {
+  type RequestTool = { name: string; description?: string };
   const body = value as { model?: string; reasoning?: { effort?: string }; temperature?: unknown;
-    instructions?: string; tools?: { name: string; description?: string }[] };
+    instructions?: string; tools?: RequestTool[];
+    input?: { type?: string; role?: string; tools?: RequestTool[]; content?: string | { text?: string }[] }[] };
   const expected = surfaces[mode];
   if (!expected) throw new Error('Unknown tool mode');
-  const names = body.tools?.map(t => t.name).sort() ?? [];
-  const system = body.instructions ?? '';
-  const bash = body.tools?.find(t => t.name === 'bash')?.description ?? '';
+  const tools = [...(body.tools ?? []), ...(body.input ?? []).flatMap(item => item.type === 'additional_tools' ? item.tools ?? [] : [])];
+  const names = [...new Set(tools.map(t => t.name))].sort();
+  const system = body.instructions ?? (body.input ?? []).filter(item => item.role === 'developer')
+    .map(item => typeof item.content === 'string' ? item.content : item.content?.map(part => part.text ?? '').join('') ?? '')
+    .filter(Boolean).join('\n');
+  const bash = tools.find(t => t.name === 'bash')?.description ?? '';
   const cli = mode !== 'default-pi', shell = mode === 'bash-only-cli';
   return {
     model: body.model === model, reasoning: body.reasoning?.effort === effort,
     sampling: !Object.hasOwn(body, 'temperature'),
     tools: JSON.stringify(names) === JSON.stringify([...expected].sort()),
-    descriptions: !!body.tools?.length && body.tools.every(t => !!t.description?.trim()),
+    descriptions: tools.length > 0 && tools.every(t => !!t.description?.trim()),
     system_guidance: !cli || ['pi-file-edit', 'oldText', 'newText'].every(s => system.includes(s)),
     bash_guidance: !cli || ['pi-file-edit', 'oldText', 'newText'].every(s => bash.includes(s)),
     shell_guidance: !shell || ['pi-file-read', 'rg --files', 'Use rg', 'redirection'].every(s => system.includes(s) && bash.includes(s)),

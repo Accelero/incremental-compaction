@@ -1,6 +1,6 @@
 # Telemetry core integration interface
 
-This document describes the implemented interface in telemetry-core **0.1.0**, tested with Pi **0.86.1**. It is intended for authors of `pi-telemetry`, `incremental-compaction`, and other producer extensions. The executable type definitions are in [src/protocol.ts](./src/protocol.ts); runtime validation is in [src/validation.ts](./src/validation.ts).
+This document describes the implemented interface in telemetry-core **0.1.0**, tested with Pi **1.10.0**. It is intended for authors of `pi-telemetry`, `incremental-compaction`, and other producer extensions. The executable type definitions are in [src/protocol.ts](./src/protocol.ts); runtime validation is in [src/validation.ts](./src/validation.ts).
 
 ## Integration boundary
 

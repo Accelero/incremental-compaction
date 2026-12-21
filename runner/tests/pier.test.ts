@@ -6,6 +6,12 @@ test('Pier audit requires CLI help in both system prompt and exposed bash descri
   const request = { model: 'gpt-6-luna', reasoning: { effort: 'high' }, instructions: help,
     tools: [{ name: 'bash', description: help }] };
   expect(auditRequest(request, 'bash-only-cli', 'gpt-6-luna', 'high')).toMatchObject({ tools: true, system_guidance: true, bash_guidance: true, shell_guidance: true });
+  const updatedRequest = { model: request.model, reasoning: request.reasoning, input: [
+    { type: 'additional_tools', role: 'developer', tools: request.tools },
+    { role: 'developer', content: [{ type: 'input_text', text: help }] },
+  ] };
+  expect(auditRequest(updatedRequest, 'bash-only-cli', 'gpt-6-luna', 'high'))
+    .toMatchObject({ tools: true, system_guidance: true, bash_guidance: true, shell_guidance: true });
   expect(auditRequest({ ...request, instructions: '' }, 'bash-only-cli', 'gpt-6-luna', 'high').system_guidance).toBe(false);
   expect(auditRequest({ ...request, tools: [...request.tools, { name: 'edit', description: 'Edit file' }] }, 'bash-only-cli', 'gpt-6-luna', 'high').tools).toBe(false);
   expect(auditRequest({ ...request, temperature: 0 }, 'bash-only-cli', 'gpt-6-luna', 'high').sampling).toBe(false);

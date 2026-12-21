@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 360" width="1040" height="360" role="img" aria-labelledby="title description">
+  <title id="title">The agent loop, one turn at a time</title>
+  <desc id="description">A user request leads to reasoning and a tool call. Its result starts the next turn. The first two turns map to capsules A and B. The latest tool result and ongoing reasoning pass through unchanged.</desc>
+  <style>
+    text { font: 18px Arial, sans-serif; fill: #f1f5ff }
+    .label { font-size: 16px; letter-spacing: 2px; font-weight: bold; fill: #b9c9e2 }
+    .turn { font-size: 19px; font-weight: bold }
+    .pill { font-size: 20px; font-weight: bold; fill: #102037 }
+    .note { fill: #c1cee1 }
+  </style>
+  <rect width="1040" height="360" rx="18" fill="#101d32"/>
+  <text class="label" x="28" y="36">PI SESSION</text>
+  <path d="M167 30H1010m-9 -6 9 6 -9 6" stroke="#7186a4" stroke-width="2" fill="none"/>
+
+  <!-- Brackets mark the boundaries in a single chronological stream. -->
+  <g text-anchor="middle">
+    <text class="turn" x="209" y="72" style="fill:#98b9ff">Turn 1</text>
+    <text class="turn" x="562" y="72" style="fill:#62e1c4">Turn 2</text>
+    <text class="turn" x="873" y="72" style="fill:#fac874">Turn 3 · In progress</text>
+  </g>
+  <g fill="none" stroke-width="2" stroke-linecap="round">
+    <path d="M29 95v-3q0 -8 8 -8H377q8 0 8 8v3" stroke="#88acff"/>
+    <path d="M395 95v-3q0 -8 8 -8H721q8 0 8 8v3" stroke="#57dac1"/>
+    <path d="M739 95v-3q0 -8 8 -8H1003q8 0 8 8v3" stroke="#fac874"/>
+  </g>
+
+  <!-- Finished turns narrow into capsules. The live tail keeps its width. -->
+  <path fill="#233963" d="M86 147H332C332 207 368 201 368 260H268C268 203 86 205 86 147Z"/>
+  <path fill="#153d48" d="M450 147H674C674 206 578 203 578 260H478C478 207 450 205 450 147Z"/>
+  <path fill="#3a332a" d="M771 147H975C975 205 897 205 897 260H693C693 205 771 205 771 147Z"/>
+  <g fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M209 170C209 201 318 207 318 238" stroke="#98b9ff" stroke-dasharray="6 6"/>
+    <path d="M311 231l7 7 7 -7" stroke="#98b9ff"/>
+    <path d="M562 170C562 200 528 208 528 238m-7 -7 7 7 7 -7" stroke="#62e1c4"/>
+    <path d="M873 170C873 200 795 208 795 238m-7 -7 7 7 7 -7" stroke="#fac874"/>
+  </g>
+
+  <path fill="#243b68" d="M42 105H390V159H42q-14 0 -14 -14v-26q0 -14 14 -14Z"/>
+  <rect x="390" y="105" width="344" height="54" fill="#154349"/>
+  <path fill="#453924" d="M734 105H998q14 0 14 14v26q0 14 -14 14H734Z"/>
+  <rect x="28" y="105" width="984" height="54" rx="14" stroke="#8298b6" stroke-width="1.5" fill="none"/>
+  <g text-anchor="middle">
+    <text x="100" y="139">User request</text>
+    <text x="235" y="139">Reasoning</text>
+    <text x="337" y="139">Tool call</text>
+    <text x="449" y="139">Tool result</text>
+    <text x="571" y="139">Reasoning</text>
+    <text x="681" y="139">Tool call</text>
+  </g>
+  <path d="M168 125l7 7 -7 7M288 125l7 7 -7 7M385 125l7 7 -7 7M506 125l7 7 -7 7M627 125l7 7 -7 7M729 125l7 7 -7 7"
+    fill="none" stroke="#b9c9e2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs><g id="tail" text-anchor="middle">
+    <text x="59" y="34">Tool result</text>
+    <path d="M116 20l7 7 -7 7" fill="none" stroke="#fac874" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="182" y="34">Reasoning</text>
+    <g fill="#fac874"><circle cx="242" cy="27" r="2.5"/><circle cx="252" cy="27" r="2.5"/><circle cx="262" cy="27" r="2.5"/></g>
+  </g></defs>
+  <text class="label" x="28" y="284">HISTORY</text>
+  <rect x="230" y="250" width="176" height="54" rx="27" fill="#98b9ff"/>
+  <rect x="440" y="250" width="176" height="54" rx="27" fill="#62e1c4"/>
+  <rect x="656" y="250" width="278" height="54" rx="14" fill="#453924" stroke="#fac874" stroke-width="1.5"/>
+  <g text-anchor="middle">
+    <text class="pill" x="318" y="284">Capsule A</text>
+    <text class="pill" x="528" y="284">Capsule B</text>
+    <text class="note" x="318" y="336">Unchanged prefix</text>
+    <text class="note" x="528" y="336">New capsule</text>
+    <text class="note" x="795" y="336">Uncompressed tail</text>
+  </g>
+  <path d="M416 270l7 7 -7 7M629 270l7 7 -7 7" fill="none" stroke="#b9c9e2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <use href="#tail" x="734" y="105"/>
+  <use href="#tail" x="656" y="250"/>
+</svg>

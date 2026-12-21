@@ -1,4 +1,4 @@
-ARG PI_BASE=incremental-compaction/pi:0.86.1
+ARG PI_BASE=incremental-compaction/pi:1.10.0
 FROM ${PI_BASE}
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends python3-venv && rm -rf /var/lib/apt/lists/*
